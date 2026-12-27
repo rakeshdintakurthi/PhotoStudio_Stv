@@ -3,18 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, X, Lock } from "lucide-react";
+import { Menu, X, Lock, Globe } from "lucide-react";
 import type { StudioSettings } from "@/lib/db";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function Navbar({ settings }: { settings: StudioSettings }) {
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
+  const { lang, setLang, t } = useLanguage();
 
   const navLinks = [
-    { label: "Home", href: "/" },
-    { label: "About Us", href: "/#about" },
-    { label: "Galleries", href: "/galleries" },
-    { label: "Contact", href: "/#contact" },
+    { label: t.nav.home, href: "/" },
+    { label: t.nav.about, href: "/#about" },
+    { label: t.nav.galleries, href: "/galleries" },
+    { label: t.nav.contact, href: "/#contact" },
   ];
 
   return (
@@ -45,7 +47,7 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
         </Link>
 
         {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-8">
+        <nav className="hidden md:flex items-center gap-6">
           {navLinks.map((item) => {
             const active =
               item.href === "/"
@@ -56,33 +58,73 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
                 key={item.href}
                 href={item.href}
                 className={`text-sm font-medium tracking-wide transition-colors duration-200 ${
-                  active
-                    ? "text-[#C81E2B]"
-                    : "text-slate-700 hover:text-[#132247]"
+                  active ? "text-[#C81E2B]" : "text-slate-700 hover:text-[#132247]"
                 }`}
               >
                 {item.label}
               </Link>
             );
           })}
+
+          {/* Language Switcher */}
+          <div
+            className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 p-0.5 text-xs font-semibold"
+            role="group"
+            aria-label="Language switcher"
+          >
+            <button
+              type="button"
+              onClick={() => setLang("en")}
+              className={`rounded-full px-2.5 py-1 transition ${
+                lang === "en"
+                  ? "bg-[#132247] text-white"
+                  : "text-slate-600 hover:text-[#132247]"
+              }`}
+            >
+              EN
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("te")}
+              className={`rounded-full px-2.5 py-1 transition ${
+                lang === "te"
+                  ? "bg-[#C81E2B] text-white"
+                  : "text-slate-600 hover:text-[#132247]"
+              }`}
+            >
+              తెలుగు
+            </button>
+          </div>
+
           <Link
             href="/admin"
             className="inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-xs font-semibold text-[#132247] transition-all hover:border-[#132247] hover:bg-[#132247] hover:text-white"
           >
             <Lock className="h-3 w-3" />
-            Studio Admin
+            {t.nav.admin}
           </Link>
         </nav>
 
-        {/* Mobile Toggle */}
-        <button
-          type="button"
-          onClick={() => setOpen((v) => !v)}
-          aria-label="Toggle navigation"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-[#132247] md:hidden"
-        >
-          {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
-        </button>
+        {/* Mobile Controls */}
+        <div className="flex items-center gap-2 md:hidden">
+          <button
+            type="button"
+            onClick={() => setLang(lang === "en" ? "te" : "en")}
+            className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-[#132247]"
+          >
+            <Globe className="h-3.5 w-3.5 text-[#C81E2B]" />
+            {lang === "en" ? "తెలుగు" : "EN"}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOpen((v) => !v)}
+            aria-label="Toggle navigation"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-lg border border-slate-200 text-[#132247]"
+          >
+            {open ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
+          </button>
+        </div>
       </div>
 
       {/* Mobile Drawer */}
@@ -105,7 +147,7 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 text-sm font-medium text-[#132247]"
             >
               <Lock className="h-3.5 w-3.5 text-[#C81E2B]" />
-              Studio Admin
+              {t.nav.admin}
             </Link>
           </div>
         </div>

@@ -17,6 +17,7 @@ import {
   RotateCcw,
 } from "lucide-react";
 import type { Photo } from "@/lib/db";
+import { useLanguage } from "@/components/LanguageProvider";
 
 interface EventDetails {
   id: number;
@@ -40,6 +41,7 @@ export function EventGalleryClient({
   photos: Photo[];
   requiresPassword: boolean;
 }) {
+  const { t } = useLanguage();
   const [unlocked, setUnlocked] = useState(!requiresPassword);
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
@@ -111,17 +113,14 @@ export function EventGalleryClient({
           <h1 className="font-editorial mt-1.5 text-3xl font-semibold text-[#121110]">
             {event.title}
           </h1>
-          <p className="mt-2 text-sm text-[#6D675F]">
-            This private gallery is password protected. Enter the access code shared by your
-            school or studio.
-          </p>
+          <p className="mt-2 text-sm text-[#6D675F]">{t.album.unlockTitle}</p>
 
           <form onSubmit={handleUnlock} className="mt-6 space-y-3">
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter gallery password"
+              placeholder={t.album.passwordPlaceholder}
               required
               className="w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-4 py-3 text-center text-sm focus:border-[#B8924A] focus:outline-none"
             />
@@ -131,7 +130,7 @@ export function EventGalleryClient({
               disabled={unlocking}
               className="w-full rounded-full bg-[#121110] px-6 py-3 text-sm font-semibold text-[#FAF8F5] transition hover:bg-[#272420] disabled:opacity-60"
             >
-              {unlocking ? "Verifying..." : "Unlock Gallery"}
+              {unlocking ? t.album.verifying : t.album.unlockBtn}
             </button>
           </form>
         </div>
@@ -151,7 +150,7 @@ export function EventGalleryClient({
             className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-500 transition hover:text-[#132247]"
           >
             <ArrowLeft className="h-3.5 w-3.5" />
-            All Galleries
+            {t.album.backAll}
           </Link>
 
           <div className="mt-5 flex flex-col justify-between gap-6 md:flex-row md:items-end">
@@ -173,11 +172,11 @@ export function EventGalleryClient({
                   {event.event_date}
                 </span>
                 <span>•</span>
-                <span>{photos.length} Photographs</span>
+                <span>{photos.length} {t.album.photographs}</span>
                 {event.watermark_enabled === 1 && event.allow_downloads === 1 && (
                   <>
                     <span>•</span>
-                    <span>Studio watermarked downloads</span>
+                    <span>{t.album.watermarked}</span>
                   </>
                 )}
               </div>
@@ -189,7 +188,7 @@ export function EventGalleryClient({
                 className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-[#0F1A36] px-6 py-3 text-sm font-semibold text-white shadow-sm transition hover:bg-[#162447]"
               >
                 <FolderDown className="h-4 w-4 text-[#E2B76B]" />
-                Download Entire Album (ZIP)
+                {t.album.downloadZip}
               </a>
             )}
           </div>
@@ -313,7 +312,7 @@ export function EventGalleryClient({
                   className="ml-2 inline-flex items-center gap-1.5 rounded-full bg-[#B8924A] px-4 py-2 text-xs font-semibold text-[#121110] transition hover:bg-[#C9A45C]"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Download</span>
+                  <span className="hidden sm:inline">{t.album.downloadBtn}</span>
                 </a>
               )}
 

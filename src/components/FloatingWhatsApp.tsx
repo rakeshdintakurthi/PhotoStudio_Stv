@@ -1,6 +1,10 @@
+"use client";
+
 import { MessageCircle } from "lucide-react";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function FloatingWhatsApp({ whatsapp, studioName }: { whatsapp: string; studioName: string }) {
+  const { t } = useLanguage();
   if (!whatsapp) return null;
   const href = `https://wa.me/${whatsapp}?text=${encodeURIComponent(
     `Hello ${studioName}, I would like to inquire about school/event photography.`
@@ -17,7 +21,7 @@ export function FloatingWhatsApp({ whatsapp, studioName }: { whatsapp: string; s
       <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#25D366] text-white">
         <MessageCircle className="h-3.5 w-3.5" />
       </span>
-      <span className="hidden sm:inline">WhatsApp Studio</span>
+      <span className="hidden sm:inline">{t.contact.whatsappFloat}</span>
     </a>
   );
 }

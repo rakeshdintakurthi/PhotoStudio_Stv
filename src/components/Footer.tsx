@@ -1,8 +1,13 @@
+"use client";
+
 import Link from "next/link";
 import { Mail, MapPin, Phone } from "lucide-react";
 import type { StudioSettings } from "@/lib/db";
+import { useLanguage } from "@/components/LanguageProvider";
 
 export function Footer({ settings }: { settings: StudioSettings }) {
+  const { t } = useLanguage();
+
   return (
     <footer className="mt-auto bg-[#0F1A36] text-white">
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
@@ -29,40 +34,39 @@ export function Footer({ settings }: { settings: StudioSettings }) {
               </div>
             </div>
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-300">
-              Preserving milestone school moments, annual day celebrations, and cultural
-              memories with timeless editorial craft.
+              {t.footer.blurb}
             </p>
           </div>
 
           {/* Quick Links */}
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E2B76B]">
-              Navigation
+              {t.footer.navTitle}
             </h4>
             <ul className="mt-4 space-y-2.5 text-sm text-slate-300">
               <li>
                 <Link href="/" className="transition hover:text-white">
-                  Home
+                  {t.nav.home}
                 </Link>
               </li>
               <li>
                 <Link href="/#about" className="transition hover:text-white">
-                  About Us
+                  {t.nav.about}
                 </Link>
               </li>
               <li>
                 <Link href="/galleries" className="transition hover:text-white">
-                  Explore Galleries
+                  {t.nav.galleries}
                 </Link>
               </li>
               <li>
                 <Link href="/#contact" className="transition hover:text-white">
-                  Contact Studio
+                  {t.nav.contact}
                 </Link>
               </li>
               <li>
                 <Link href="/admin" className="transition hover:text-white">
-                  Admin Dashboard
+                  {t.nav.admin}
                 </Link>
               </li>
             </ul>
@@ -71,7 +75,7 @@ export function Footer({ settings }: { settings: StudioSettings }) {
           {/* Contact & Social */}
           <div>
             <h4 className="text-xs font-semibold uppercase tracking-[0.2em] text-[#E2B76B]">
-              Get in Touch
+              {t.footer.touchTitle}
             </h4>
             <ul className="mt-4 space-y-3 text-sm text-slate-300">
               <li className="flex items-start gap-2.5">
@@ -128,9 +132,9 @@ export function Footer({ settings }: { settings: StudioSettings }) {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row">
           <p>
-            © {new Date().getFullYear()} {settings.studio_name}. All rights reserved.
+            © {new Date().getFullYear()} {settings.studio_name}. {t.footer.rights}
           </p>
-          <p>School Photography • Annual Days • Cultural Celebrations</p>
+          <p>{t.footer.bottomTag}</p>
         </div>
       </div>
     </footer>
