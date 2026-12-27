@@ -1,0 +1,82 @@
+import { Suspense } from "react";
+import { connection } from "next/server";
+import { getDb, getStudioSettings, toPlain } from "@/lib/db";
+import { ensureSeeded } from "@/lib/seed";
+import { Navbar } from "@/components/Navbar";
+import { Footer } from "@/components/Footer";
+import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
+import { GalleriesExplorer, type PublicEventCard, type SchoolOption } from "@/components/GalleriesExplorer";
+
+async function GalleriesContent() {
+  await connection();
+  await ensureSeeded();
+  const settings = getStudioSettings();
+  const db = getDb();
+
+  const events = toPlain(
+    db
+      .prepare(`
+      SELECT
+        e.id, e.school_id, s.name as school_name, e.title, e.share_code,
+        e.event_date, e.academic_year, e.category, e.description, e.cover_image_url,
+        COUNT(p.id) as photo_count,
+        CASE WHEN e.password_hash IS NOT NULL AND e.password_hash != '' THEN 1 ELSE 0 END as is_protected
+      FROM events e
+      JOIN schools s ON s.id = e.school_id
+      LEFT JOIN photos p ON p.event_id = e.id
+      WHERE e.is_public = 1
+        AND (e.expires_at IS NULL OR e.expires_at = '' OR date(e.expires_at) >= date('now'))
+      GROUP BY e.id
+      ORDER BY e.created_at DESC, e.id DESC
+    `)
+      .all() as unknown as PublicEventCard[]
+  );
+
+  const schools = toPlain(
+    db.prepare("SELECT id, name FROM schools ORDER BY name ASC").all() as unknown as SchoolOption[]
+  );
+
+  return (
+    <div className="flex min-h-screen flex-col">
+      <Navbar settings={settings} />
+
+      <main className="flex-1 bg-white">
+        <section className="border-b border-slate-200 bg-slate-50 py-14 sm:py-16">
+          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#C81E2B]">
+              Photography Archives
+            </p>
+            <h1 className="font-editorial mt-2 text-4xl font-semibold text-[#132247] sm:text-5xl">
+              School &amp; Event Galleries
+            </h1>
+            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+              Browse albums organized by school, event, and academic year. Click any event
+              below to view high-resolution photographs.
+            </p>
+          </div>
+        </section>
+
+        <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
+          <GalleriesExplorer events={events} schools={schools} />
+        </section>
+      </main>
+
+      <Footer settings={settings} />
+      <FloatingWhatsApp whatsapp={settings.whatsapp} studioName={settings.studio_name} />
+    </div>
+  );
+}
+
+export default function GalleriesPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-screen items-center justify-center bg-[#FAF8F5] text-sm text-[#6D675F]">
+          Loading galleries...
+        </div>
+      }
+    >
+      <GalleriesContent />
+    </Suspense>
+  );
+}

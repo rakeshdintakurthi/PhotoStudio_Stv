@@ -1,0 +1,1310 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  Building2,
+  Calendar,
+  Check,
+  Copy,
+  Download,
+  ExternalLink,
+  Eye,
+  FolderPlus,
+  Image as ImageIcon,
+  Images,
+  LayoutDashboard,
+  Lock,
+  LogOut,
+  MessageCircle,
+  Pencil,
+  Plus,
+  RefreshCw,
+  Settings,
+  Trash2,
+  Upload,
+  X,
+} from "lucide-react";
+import type { Photo, School, StudioSettings } from "@/lib/db";
+
+export interface AdminEventRow {
+  id: number;
+  school_id: number;
+  school_name: string;
+  title: string;
+  share_code: string;
+  event_date: string;
+  academic_year: string;
+  category: string;
+  description: string;
+  cover_image_url: string | null;
+  is_public: number;
+  allow_downloads: number;
+  watermark_enabled: number;
+  is_protected: number;
+  expires_at: string | null;
+  view_count: number;
+  photo_count: number;
+  created_at: string;
+}
+
+const CATEGORIES = [
+  "School Photography",
+  "Annual Day Functions",
+  "Cultural Events",
+  "Graduation Ceremonies",
+  "Group Photography",
+  "Special Events",
+];
+
+type TabKey = "overview" | "schools" | "events" | "settings";
+
+export function AdminDashboardClient({
+  initialSettings,
+  initialSchools,
+  initialEvents,
+}: {
+  initialSettings: StudioSettings;
+  initialSchools: School[];
+  initialEvents: AdminEventRow[];
+}) {
+  const router = useRouter();
+  const [tab, setTab] = useState<TabKey>("overview");
+  const [settings, setSettings] = useState<StudioSettings>(initialSettings);
+  const [schools, setSchools] = useState<School[]>(initialSchools);
+  const [events, setEvents] = useState<AdminEventRow[]>(initialEvents);
+
+  const [toast, setToast] = useState<string>("");
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast(""), 3200);
+  };
+
+  // School state
+  const [schoolForm, setSchoolForm] = useState({ name: "", city: "", contact_person: "" });
+  const [editingSchoolId, setEditingSchoolId] = useState<number | null>(null);
+
+  // Event modal/form state
+  const [showEventForm, setShowEventForm] = useState(false);
+  const [editingEventId, setEditingEventId] = useState<number | null>(null);
+  const [eventForm, setEventForm] = useState({
+    school_id: String(initialSchools[0]?.id || ""),
+    title: "",
+    event_date: "",
+    academic_year: "2026-27",
+    category: "Annual Day Functions",
+    description: "",
+    is_public: true,
+    allow_downloads: true,
+    watermark_enabled: false,
+    password: "",
+    clear_password: false,
+    expires_at: "",
+  });
+  const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [savingEvent, setSavingEvent] = useState(false);
+
+  // Photo manager state
+  const [activeEvent, setActiveEvent] = useState<AdminEventRow | null>(null);
+  const [eventPhotos, setEventPhotos] = useState<Photo[]>([]);
+  const [loadingPhotos, setLoadingPhotos] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState<{ done: number; total: number } | null>(null);
+
+  // Studio settings form
+  const [settingsForm, setSettingsForm] = useState({ ...initialSettings });
+  const [logoFile, setLogoFile] = useState<File | null>(null);
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const [copiedId, setCopiedId] = useState<number | null>(null);
+
+  const totalPhotos = events.reduce((acc, e) => acc + (e.photo_count || 0), 0);
+  const totalViews = events.reduce((acc, e) => acc + (e.view_count || 0), 0);
+
+  async function refreshData() {
+    const [sRes, eRes] = await Promise.all([
+      fetch("/api/schools"),
+      fetch("/api/events?includePrivate=1"),
+    ]);
+    if (sRes.ok) setSchools(await sRes.json());
+    if (eRes.ok) setEvents(await eRes.json());
+  }
+
+  async function handleLogout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.push("/admin/login");
+    router.refresh();
+  }
+
+  // SCHOOL HANDLERS
+  async function handleSaveSchool(e: React.FormEvent) {
+    e.preventDefault();
+    const url = editingSchoolId ? `/api/schools/${editingSchoolId}` : "/api/schools";
+    const method = editingSchoolId ? "PATCH" : "POST";
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(schoolForm),
+    });
+    if (res.ok) {
+      setSchoolForm({ name: "", city: "", contact_person: "" });
+      setEditingSchoolId(null);
+      await refreshData();
+      showToast(editingSchoolId ? "School updated." : "School added.");
+    }
+  }
+
+  async function handleDeleteSchool(id: number) {
+    if (!confirm("Delete this school and all its event galleries?")) return;
+    const res = await fetch(`/api/schools/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      await refreshData();
+      showToast("School deleted.");
+    }
+  }
+
+  // EVENT HANDLERS
+  function openNewEventForm() {
+    setEditingEventId(null);
+    setEventForm({
+      school_id: String(schools[0]?.id || ""),
+      title: "",
+      event_date: "",
+      academic_year: "2026-27",
+      category: "Annual Day Functions",
+      description: "",
+      is_public: true,
+      allow_downloads: true,
+      watermark_enabled: false,
+      password: "",
+      clear_password: false,
+      expires_at: "",
+    });
+    setCoverFile(null);
+    setShowEventForm(true);
+  }
+
+  function openEditEventForm(ev: AdminEventRow) {
+    setEditingEventId(ev.id);
+    setEventForm({
+      school_id: String(ev.school_id),
+      title: ev.title,
+      event_date: ev.event_date,
+      academic_year: ev.academic_year,
+      category: ev.category,
+      description: ev.description,
+      is_public: ev.is_public === 1,
+      allow_downloads: ev.allow_downloads === 1,
+      watermark_enabled: ev.watermark_enabled === 1,
+      password: "",
+      clear_password: false,
+      expires_at: ev.expires_at || "",
+    });
+    setCoverFile(null);
+    setShowEventForm(true);
+  }
+
+  async function handleSaveEvent(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingEvent(true);
+    try {
+      const fd = new FormData();
+      fd.append("school_id", eventForm.school_id);
+      fd.append("title", eventForm.title);
+      fd.append("event_date", eventForm.event_date);
+      fd.append("academic_year", eventForm.academic_year);
+      fd.append("category", eventForm.category);
+      fd.append("description", eventForm.description);
+      fd.append("is_public", eventForm.is_public ? "1" : "0");
+      fd.append("allow_downloads", eventForm.allow_downloads ? "1" : "0");
+      fd.append("watermark_enabled", eventForm.watermark_enabled ? "1" : "0");
+      fd.append("expires_at", eventForm.expires_at);
+      if (eventForm.password) fd.append("password", eventForm.password);
+      if (eventForm.clear_password) fd.append("clear_password", "1");
+      if (coverFile) fd.append("cover", coverFile);
+
+      const url = editingEventId ? `/api/events/${editingEventId}` : "/api/events";
+      const method = editingEventId ? "PATCH" : "POST";
+      const res = await fetch(url, { method, body: fd });
+      if (res.ok) {
+        setShowEventForm(false);
+        await refreshData();
+        showToast(editingEventId ? "Event updated." : "Event created.");
+      }
+    } finally {
+      setSavingEvent(false);
+    }
+  }
+
+  async function handleDeleteEvent(id: number) {
+    if (!confirm("Delete this event and all its uploaded photos?")) return;
+    const res = await fetch(`/api/events/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      if (activeEvent?.id === id) setActiveEvent(null);
+      await refreshData();
+      showToast("Event deleted.");
+    }
+  }
+
+  async function toggleEventFlag(ev: AdminEventRow, field: "allow_downloads" | "is_public" | "watermark_enabled") {
+    const nextVal = ev[field] === 1 ? 0 : 1;
+    const res = await fetch(`/api/events/${ev.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ [field]: nextVal }),
+    });
+    if (res.ok) {
+      await refreshData();
+      showToast("Gallery setting updated.");
+    }
+  }
+
+  function getGalleryUrl(shareCode: string) {
+    if (typeof window === "undefined") return `/gallery/${shareCode}`;
+    return `${window.location.origin}/gallery/${shareCode}`;
+  }
+
+  function copyGalleryLink(ev: AdminEventRow) {
+    navigator.clipboard.writeText(getGalleryUrl(ev.share_code));
+    setCopiedId(ev.id);
+    setTimeout(() => setCopiedId(null), 2000);
+    showToast("Gallery link copied to clipboard.");
+  }
+
+  function shareOnWhatsApp(ev: AdminEventRow) {
+    const link = getGalleryUrl(ev.share_code);
+    const msg = `Hello! Photographs for *${ev.title}* (${ev.school_name}) are now ready to view:\n${link}`;
+    window.open(`https://wa.me/?text=${encodeURIComponent(msg)}`, "_blank");
+  }
+
+  // PHOTO MANAGER HANDLERS
+  async function openPhotoManager(ev: AdminEventRow) {
+    setActiveEvent(ev);
+    setLoadingPhotos(true);
+    const res = await fetch(`/api/events/${ev.id}/photos`);
+    if (res.ok) {
+      setEventPhotos(await res.json());
+    }
+    setLoadingPhotos(false);
+  }
+
+  async function handleBulkUpload(fileList: FileList | null) {
+    if (!fileList || !activeEvent) return;
+    const files = Array.from(fileList);
+    if (files.length === 0) return;
+
+    setUploadProgress({ done: 0, total: files.length });
+    const batchSize = 5;
+    for (let i = 0; i < files.length; i += batchSize) {
+      const batch = files.slice(i, i + batchSize);
+      const fd = new FormData();
+      for (const f of batch) fd.append("files", f);
+      await fetch(`/api/events/${activeEvent.id}/photos`, { method: "POST", body: fd });
+      setUploadProgress({ done: Math.min(i + batch.length, files.length), total: files.length });
+    }
+
+    setUploadProgress(null);
+    await openPhotoManager(activeEvent);
+    await refreshData();
+    showToast(`${files.length} photo(s) uploaded.`);
+  }
+
+  async function handleDeletePhoto(photoId: number) {
+    if (!activeEvent) return;
+    const res = await fetch(`/api/photos/${photoId}`, { method: "DELETE" });
+    if (res.ok) {
+      setEventPhotos((prev) => prev.filter((p) => p.id !== photoId));
+      await refreshData();
+      showToast("Photo removed.");
+    }
+  }
+
+  async function handleReplacePhoto(photoId: number, file: File | undefined) {
+    if (!file || !activeEvent) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    const res = await fetch(`/api/photos/${photoId}`, { method: "PUT", body: fd });
+    if (res.ok) {
+      await openPhotoManager(activeEvent);
+      showToast("Photo replaced.");
+    }
+  }
+
+  async function handleSetCover(photoUrl: string) {
+    if (!activeEvent) return;
+    const res = await fetch(`/api/events/${activeEvent.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ cover_image_url: photoUrl }),
+    });
+    if (res.ok) {
+      setActiveEvent({ ...activeEvent, cover_image_url: photoUrl });
+      await refreshData();
+      showToast("Album cover updated.");
+    }
+  }
+
+  // STUDIO SETTINGS HANDLER
+  async function handleSaveSettings(e: React.FormEvent) {
+    e.preventDefault();
+    setSavingSettings(true);
+    try {
+      const fd = new FormData();
+      fd.append("studio_name", settingsForm.studio_name);
+      fd.append("tagline", settingsForm.tagline);
+      fd.append("phone", settingsForm.phone);
+      fd.append("whatsapp", settingsForm.whatsapp);
+      fd.append("email", settingsForm.email);
+      fd.append("address", settingsForm.address);
+      fd.append("maps_embed_url", settingsForm.maps_embed_url);
+      fd.append("instagram_url", settingsForm.instagram_url);
+      fd.append("facebook_url", settingsForm.facebook_url);
+      fd.append("youtube_url", settingsForm.youtube_url);
+      fd.append("watermark_text", settingsForm.watermark_text);
+      if (logoFile) fd.append("logo", logoFile);
+
+      const res = await fetch("/api/studio", { method: "PUT", body: fd });
+      if (res.ok) {
+        const updated = await res.json();
+        setSettings(updated);
+        setSettingsForm(updated);
+        setLogoFile(null);
+        showToast("Studio branding & settings saved.");
+      }
+    } finally {
+      setSavingSettings(false);
+    }
+  }
+
+  return (
+    <div className="min-h-screen bg-[#FAF8F5] text-[#121110]">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-[#E5DEC9] bg-white/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            {settings.logo_url && (
+              <img
+                src={settings.logo_url}
+                alt={settings.studio_name}
+                className="h-9 w-auto max-w-[130px] object-contain"
+              />
+            )}
+            <div className="border-l border-[#E5DEC9] pl-3">
+              <p className="font-editorial text-lg font-semibold leading-none">
+                {settings.studio_name}
+              </p>
+              <p className="mt-0.5 text-[11px] uppercase tracking-[0.18em] text-[#B8924A]">
+                Admin Dashboard
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-3">
+            <Link
+              href="/"
+              target="_blank"
+              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-3.5 py-1.5 text-xs font-medium text-[#57514A] transition hover:border-[#B8924A] hover:text-[#121110]"
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">View Public Site</span>
+            </Link>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="inline-flex items-center gap-1.5 rounded-full bg-[#121110] px-3.5 py-1.5 text-xs font-medium text-[#FAF8F5] transition hover:bg-[#272420]"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              Sign Out
+            </button>
+          </div>
+        </div>
+
+        {/* Navigation Tabs */}
+        <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8">
+          {[
+            { key: "overview", label: "Overview", icon: LayoutDashboard },
+            { key: "schools", label: "Schools", icon: Building2 },
+            { key: "events", label: "Events & Photos", icon: Images },
+            { key: "settings", label: "Studio Branding", icon: Settings },
+          ].map((item) => {
+            const Icon = item.icon;
+            const active = tab === item.key;
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => setTab(item.key as TabKey)}
+                className={`inline-flex shrink-0 items-center gap-2 border-b-2 px-4 py-3 text-xs font-semibold uppercase tracking-wider transition ${
+                  active
+                    ? "border-[#B8924A] text-[#121110]"
+                    : "border-transparent text-[#6D675F] hover:text-[#121110]"
+                }`}
+              >
+                <Icon className="h-4 w-4 text-[#B8924A]" />
+                {item.label}
+              </button>
+            );
+          })}
+        </div>
+      </header>
+
+      {/* Toast Notification */}
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 rounded-full bg-[#121110] px-5 py-2.5 text-xs font-medium text-[#FAF8F5] shadow-lg ring-1 ring-[#C9A45C]">
+          {toast}
+        </div>
+      )}
+
+      <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+        {/* OVERVIEW TAB */}
+        {tab === "overview" && (
+          <div className="space-y-8">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+              {[
+                { label: "Total Schools", value: schools.length, icon: Building2 },
+                { label: "Event Galleries", value: events.length, icon: Calendar },
+                { label: "Uploaded Photos", value: totalPhotos, icon: Images },
+                { label: "Gallery Views", value: totalViews, icon: Eye },
+              ].map((stat) => {
+                const Icon = stat.icon;
+                return (
+                  <div
+                    key={stat.label}
+                    className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs"
+                  >
+                    <div className="flex items-center justify-between">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#6D675F]">
+                        {stat.label}
+                      </p>
+                      <Icon className="h-5 w-5 text-[#B8924A]" />
+                    </div>
+                    <p className="font-editorial mt-3 text-4xl font-semibold text-[#121110]">
+                      {stat.value}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-4">
+                <div>
+                  <h2 className="font-editorial text-2xl font-semibold">Recent Event Albums</h2>
+                  <p className="text-xs text-[#6D675F]">
+                    Quickly copy links, share on WhatsApp, or upload more photos.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTab("events");
+                    openNewEventForm();
+                  }}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#121110] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+                >
+                  <Plus className="h-4 w-4 text-[#C9A45C]" />
+                  New Event Album
+                </button>
+              </div>
+
+              <div className="mt-5 divide-y divide-[#F1ECE3]">
+                {events.slice(0, 5).map((ev) => (
+                  <div
+                    key={ev.id}
+                    className="flex flex-col justify-between gap-4 py-4 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex items-center gap-4">
+                      <img
+                        src={ev.cover_image_url || "/samples/hero-studio.jpg"}
+                        alt={ev.title}
+                        className="h-14 w-20 rounded-lg object-cover bg-[#1C1A17]"
+                      />
+                      <div>
+                        <p className="text-xs font-semibold uppercase tracking-wider text-[#B8924A]">
+                          {ev.school_name}
+                        </p>
+                        <h3 className="font-editorial text-xl font-semibold">{ev.title}</h3>
+                        <p className="text-xs text-[#6D675F]">
+                          {ev.event_date} • {ev.photo_count} photos • {ev.view_count} views
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => copyGalleryLink(ev)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-3 py-1.5 text-xs font-medium hover:border-[#B8924A]"
+                      >
+                        {copiedId === ev.id ? (
+                          <Check className="h-3.5 w-3.5 text-green-600" />
+                        ) : (
+                          <Copy className="h-3.5 w-3.5" />
+                        )}
+                        Copy Link
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => shareOnWhatsApp(ev)}
+                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-3 py-1.5 text-xs font-medium hover:border-[#25D366]"
+                      >
+                        <MessageCircle className="h-3.5 w-3.5 text-[#25D366]" />
+                        WhatsApp
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setTab("events");
+                          openPhotoManager(ev);
+                        }}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#F1ECE3] px-3.5 py-1.5 text-xs font-semibold text-[#121110] hover:bg-[#E6DDD0]"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#B8924A]" />
+                        Manage Photos
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* SCHOOLS TAB */}
+        {tab === "schools" && (
+          <div className="grid gap-8 lg:grid-cols-12">
+            <div className="lg:col-span-4">
+              <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+                <h2 className="font-editorial text-2xl font-semibold">
+                  {editingSchoolId ? "Edit School" : "Add New School"}
+                </h2>
+                <form onSubmit={handleSaveSchool} className="mt-5 space-y-4">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      School Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={schoolForm.name}
+                      onChange={(e) => setSchoolForm({ ...schoolForm, name: e.target.value })}
+                      placeholder="e.g., Delhi Public School"
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm focus:border-[#B8924A] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      City
+                    </label>
+                    <input
+                      type="text"
+                      value={schoolForm.city}
+                      onChange={(e) => setSchoolForm({ ...schoolForm, city: e.target.value })}
+                      placeholder="e.g., Bengaluru"
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm focus:border-[#B8924A] focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Contact Person
+                    </label>
+                    <input
+                      type="text"
+                      value={schoolForm.contact_person}
+                      onChange={(e) =>
+                        setSchoolForm({ ...schoolForm, contact_person: e.target.value })
+                      }
+                      placeholder="e.g., Principal / Coordinator"
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm focus:border-[#B8924A] focus:outline-none"
+                    />
+                  </div>
+                  <div className="flex gap-2">
+                    <button
+                      type="submit"
+                      className="flex-1 rounded-full bg-[#121110] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+                    >
+                      {editingSchoolId ? "Save Changes" : "Add School"}
+                    </button>
+                    {editingSchoolId && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingSchoolId(null);
+                          setSchoolForm({ name: "", city: "", contact_person: "" });
+                        }}
+                        className="rounded-full border border-[#E5DEC9] px-4 py-2.5 text-xs font-medium"
+                      >
+                        Cancel
+                      </button>
+                    )}
+                  </div>
+                </form>
+              </div>
+            </div>
+
+            <div className="lg:col-span-8">
+              <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+                <h2 className="font-editorial text-2xl font-semibold">Registered Schools</h2>
+                <div className="mt-4 divide-y divide-[#F1ECE3]">
+                  {schools.map((s) => (
+                    <div
+                      key={s.id}
+                      className="flex flex-col justify-between gap-3 py-4 sm:flex-row sm:items-center"
+                    >
+                      <div>
+                        <h3 className="font-editorial text-xl font-semibold">{s.name}</h3>
+                        <p className="text-xs text-[#6D675F]">
+                          {s.city || "—"} • Contact: {s.contact_person || "—"} •{" "}
+                          <span className="font-semibold text-[#B8924A]">
+                            {s.event_count ?? 0} events
+                          </span>
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingSchoolId(s.id);
+                            setSchoolForm({
+                              name: s.name,
+                              city: s.city,
+                              contact_person: s.contact_person,
+                            });
+                          }}
+                          className="rounded-full border border-[#E5DEC9] p-2 text-[#57514A] hover:border-[#B8924A] hover:text-[#121110]"
+                          aria-label="Edit school"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSchool(s.id)}
+                          className="rounded-full border border-[#E5DEC9] p-2 text-red-600 hover:bg-red-50"
+                          aria-label="Delete school"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* EVENTS & PHOTOS TAB */}
+        {tab === "events" && (
+          <div className="space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h2 className="font-editorial text-3xl font-semibold">Event Galleries</h2>
+                <p className="text-sm text-[#6D675F]">
+                  Create albums, upload photos in bulk, control downloads, and share links.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openNewEventForm}
+                className="inline-flex items-center gap-2 rounded-full bg-[#121110] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+              >
+                <FolderPlus className="h-4 w-4 text-[#C9A45C]" />
+                Create New Event
+              </button>
+            </div>
+
+            {/* Event Create / Edit Panel */}
+            {showEventForm && (
+              <form
+                onSubmit={handleSaveEvent}
+                className="rounded-2xl border border-[#B8924A]/50 bg-white p-6 shadow-sm"
+              >
+                <div className="flex items-center justify-between border-b border-[#F1ECE3] pb-4">
+                  <h3 className="font-editorial text-2xl font-semibold">
+                    {editingEventId ? "Edit Event Gallery" : "Create Event Gallery"}
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowEventForm(false)}
+                    className="rounded-full p-1.5 hover:bg-[#F1ECE3]"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      School *
+                    </label>
+                    <select
+                      required
+                      value={eventForm.school_id}
+                      onChange={(e) => setEventForm({ ...eventForm, school_id: e.target.value })}
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    >
+                      {schools.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Event Name *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={eventForm.title}
+                      onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })}
+                      placeholder="e.g., Annual Day 2026"
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Event Date *
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      value={eventForm.event_date}
+                      onChange={(e) => setEventForm({ ...eventForm, event_date: e.target.value })}
+                      placeholder="e.g., December 2026"
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Academic Year
+                    </label>
+                    <input
+                      type="text"
+                      value={eventForm.academic_year}
+                      onChange={(e) =>
+                        setEventForm({ ...eventForm, academic_year: e.target.value })
+                      }
+                      placeholder="e.g., 2026-27"
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Category
+                    </label>
+                    <select
+                      value={eventForm.category}
+                      onChange={(e) => setEventForm({ ...eventForm, category: e.target.value })}
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    >
+                      {CATEGORIES.map((c) => (
+                        <option key={c} value={c}>
+                          {c}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Cover Image
+                    </label>
+                    <input
+                      type="file"
+                      accept="image/*"
+                      onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
+                      className="mt-1.5 w-full text-xs text-[#57514A]"
+                    />
+                  </div>
+
+                  <div className="sm:col-span-2 lg:col-span-3">
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Description
+                    </label>
+                    <textarea
+                      rows={2}
+                      value={eventForm.description}
+                      onChange={(e) => setEventForm({ ...eventForm, description: e.target.value })}
+                      placeholder="Short note about the event for parents and students..."
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Optional Gallery Password
+                    </label>
+                    <input
+                      type="text"
+                      value={eventForm.password}
+                      onChange={(e) => setEventForm({ ...eventForm, password: e.target.value })}
+                      placeholder={editingEventId ? "Leave blank to keep current" : "Optional"}
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      Expiration Date (Optional)
+                    </label>
+                    <input
+                      type="date"
+                      value={eventForm.expires_at}
+                      onChange={(e) => setEventForm({ ...eventForm, expires_at: e.target.value })}
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                    />
+                  </div>
+
+                  <div className="flex flex-col justify-end gap-2 text-xs">
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={eventForm.is_public}
+                        onChange={(e) => setEventForm({ ...eventForm, is_public: e.target.checked })}
+                      />
+                      Visible in Public Galleries
+                    </label>
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={eventForm.allow_downloads}
+                        onChange={(e) =>
+                          setEventForm({ ...eventForm, allow_downloads: e.target.checked })
+                        }
+                      />
+                      Allow Photo Downloads
+                    </label>
+                    <label className="inline-flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={eventForm.watermark_enabled}
+                        onChange={(e) =>
+                          setEventForm({ ...eventForm, watermark_enabled: e.target.checked })
+                        }
+                      />
+                      Watermark Downloads
+                    </label>
+                  </div>
+                </div>
+
+                <div className="mt-6 flex justify-end gap-3">
+                  <button
+                    type="button"
+                    onClick={() => setShowEventForm(false)}
+                    className="rounded-full border border-[#E5DEC9] px-5 py-2 text-xs font-medium"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEvent}
+                    className="rounded-full bg-[#121110] px-6 py-2 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+                  >
+                    {savingEvent ? "Saving..." : editingEventId ? "Update Event" : "Create Event"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* Events List */}
+            <div className="grid gap-5 md:grid-cols-2">
+              {events.map((ev) => (
+                <div
+                  key={ev.id}
+                  className="flex flex-col overflow-hidden rounded-2xl border border-[#E5DEC9] bg-white shadow-xs"
+                >
+                  <div className="flex gap-4 p-5">
+                    <img
+                      src={ev.cover_image_url || "/samples/hero-studio.jpg"}
+                      alt={ev.title}
+                      className="h-24 w-28 shrink-0 rounded-xl object-cover bg-[#1C1A17]"
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-semibold uppercase tracking-wider text-[#B8924A]">
+                        {ev.school_name}
+                      </p>
+                      <h3 className="font-editorial truncate text-xl font-semibold">{ev.title}</h3>
+                      <p className="mt-1 text-xs text-[#6D675F]">
+                        {ev.event_date} • {ev.academic_year} • {ev.photo_count} photos
+                      </p>
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => toggleEventFlag(ev, "is_public")}
+                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            ev.is_public
+                              ? "bg-emerald-50 text-emerald-700"
+                              : "bg-stone-100 text-stone-600"
+                          }`}
+                        >
+                          {ev.is_public ? "Public" : "Link-Only"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => toggleEventFlag(ev, "allow_downloads")}
+                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                            ev.allow_downloads
+                              ? "bg-amber-50 text-amber-800"
+                              : "bg-stone-100 text-stone-500"
+                          }`}
+                        >
+                          <Download className="h-3 w-3" />
+                          {ev.allow_downloads ? "Downloads On" : "Downloads Off"}
+                        </button>
+                        {ev.is_protected === 1 && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-[#121110] px-2.5 py-0.5 text-[11px] text-[#C9A45C]">
+                            <Lock className="h-3 w-3" />
+                            Protected
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#F1ECE3] bg-[#FAF8F5]/70 px-5 py-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => openPhotoManager(ev)}
+                        className="inline-flex items-center gap-1.5 rounded-full bg-[#121110] px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+                      >
+                        <Upload className="h-3.5 w-3.5 text-[#C9A45C]" />
+                        Photos ({ev.photo_count})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => copyGalleryLink(ev)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-medium hover:border-[#B8924A]"
+                      >
+                        <Copy className="h-3 w-3" />
+                        Link
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => shareOnWhatsApp(ev)}
+                        className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-medium hover:border-[#25D366]"
+                      >
+                        <MessageCircle className="h-3 w-3 text-[#25D366]" />
+                        WhatsApp
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-1.5">
+                      <Link
+                        href={`/gallery/${ev.share_code}`}
+                        target="_blank"
+                        className="rounded-full p-1.5 text-[#57514A] hover:bg-[#F1ECE3]"
+                        title="Open gallery"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => openEditEventForm(ev)}
+                        className="rounded-full p-1.5 text-[#57514A] hover:bg-[#F1ECE3]"
+                        title="Edit event"
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteEvent(ev.id)}
+                        className="rounded-full p-1.5 text-red-600 hover:bg-red-50"
+                        title="Delete event"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* PHOTO MANAGER MODAL / DRAWER */}
+            {activeEvent && (
+              <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-xs">
+                <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-[#FAF8F5] shadow-2xl">
+                  <div className="flex items-center justify-between border-b border-[#E5DEC9] bg-white px-6 py-4">
+                    <div>
+                      <p className="text-xs font-semibold uppercase tracking-wider text-[#B8924A]">
+                        {activeEvent.school_name}
+                      </p>
+                      <h3 className="font-editorial text-2xl font-semibold">
+                        {activeEvent.title} — Photo Manager
+                      </h3>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveEvent(null)}
+                      className="rounded-full p-2 hover:bg-[#F1ECE3]"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  {/* Upload Dropzone */}
+                  <div className="border-b border-[#E5DEC9] bg-[#F1ECE3]/60 px-6 py-5">
+                    <label className="flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 border-dashed border-[#C9A45C]/70 bg-white px-6 py-6 text-center transition hover:border-[#B8924A] hover:bg-[#FAF8F5]">
+                      <Upload className="h-7 w-7 text-[#B8924A]" />
+                      <p className="mt-2 text-sm font-semibold text-[#121110]">
+                        Click to select multiple photographs for bulk upload
+                      </p>
+                      <p className="mt-1 text-xs text-[#6D675F]">
+                        Images are automatically compressed and thumbnailed for fast mobile loading.
+                      </p>
+                      <input
+                        type="file"
+                        multiple
+                        accept="image/*"
+                        onChange={(e) => handleBulkUpload(e.target.files)}
+                        className="hidden"
+                      />
+                    </label>
+
+                    {uploadProgress && (
+                      <div className="mt-3">
+                        <div className="flex justify-between text-xs font-medium text-[#121110]">
+                          <span>Uploading &amp; optimizing photos...</span>
+                          <span>
+                            {uploadProgress.done} / {uploadProgress.total}
+                          </span>
+                        </div>
+                        <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-[#E5DEC9]">
+                          <div
+                            className="h-full bg-[#B8924A] transition-all"
+                            style={{
+                              width: `${Math.round(
+                                (uploadProgress.done / uploadProgress.total) * 100
+                              )}%`,
+                            }}
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {/* Photos Grid */}
+                  <div className="flex-1 overflow-y-auto p-6">
+                    {loadingPhotos ? (
+                      <p className="py-12 text-center text-sm text-[#6D675F]">Loading photos...</p>
+                    ) : eventPhotos.length === 0 ? (
+                      <p className="py-12 text-center text-sm text-[#6D675F]">
+                        No photos uploaded to this album yet.
+                      </p>
+                    ) : (
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+                        {eventPhotos.map((photo) => {
+                          const isCover = activeEvent.cover_image_url === photo.url;
+                          return (
+                            <div
+                              key={photo.id}
+                              className="group relative overflow-hidden rounded-xl border border-[#E5DEC9] bg-white shadow-xs"
+                            >
+                              <img
+                                src={photo.thumb_url || photo.url}
+                                alt={photo.original_name}
+                                className="aspect-[4/3] w-full object-cover"
+                              />
+                              <div className="flex items-center justify-between gap-1 p-2 text-[11px]">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSetCover(photo.url)}
+                                  className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${
+                                    isCover
+                                      ? "bg-[#B8924A] text-[#121110]"
+                                      : "bg-[#F1ECE3] text-[#57514A] hover:bg-[#E6DDD0]"
+                                  }`}
+                                >
+                                  <ImageIcon className="h-3 w-3" />
+                                  {isCover ? "Cover" : "Set Cover"}
+                                </button>
+
+                                <div className="flex items-center gap-1">
+                                  <label
+                                    title="Replace photo"
+                                    className="cursor-pointer rounded-full p-1 text-[#57514A] hover:bg-[#F1ECE3]"
+                                  >
+                                    <RefreshCw className="h-3.5 w-3.5" />
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      onChange={(e) =>
+                                        handleReplacePhoto(photo.id, e.target.files?.[0])
+                                      }
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => handleDeletePhoto(photo.id)}
+                                    title="Delete photo"
+                                    className="rounded-full p-1 text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
+                                  </button>
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* STUDIO BRANDING & SETTINGS TAB */}
+        {tab === "settings" && (
+          <form
+            onSubmit={handleSaveSettings}
+            className="mx-auto max-w-3xl rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs sm:p-8"
+          >
+            <h2 className="font-editorial text-3xl font-semibold">Studio Branding &amp; Contact</h2>
+            <p className="mt-1 text-sm text-[#6D675F]">
+              Upload your original studio logo and update studio details displayed across the site.
+            </p>
+
+            <div className="mt-6 flex flex-col gap-5 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] p-5 sm:flex-row sm:items-center">
+              {settingsForm.logo_url && (
+                <img
+                  src={settingsForm.logo_url}
+                  alt="Current studio logo"
+                  className="h-16 w-auto max-w-[180px] rounded-lg border border-[#E5DEC9] bg-white p-2 object-contain"
+                />
+              )}
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-[#121110]">
+                  Studio Logo File
+                </p>
+                <p className="mt-0.5 text-xs text-[#6D675F]">
+                  Upload PNG, SVG, or WebP with transparent background for best results.
+                </p>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+                  className="mt-2.5 text-xs"
+                />
+              </div>
+            </div>
+
+            <div className="mt-6 grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Studio Name
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.studio_name}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, studio_name: e.target.value })
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Tagline
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.tagline}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, tagline: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Phone Number
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.phone}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, phone: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  WhatsApp Number (with country code)
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.whatsapp}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, whatsapp: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Email Address
+                </label>
+                <input
+                  type="email"
+                  value={settingsForm.email}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, email: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Watermark Text
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.watermark_text}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, watermark_text: e.target.value })
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Studio Address
+                </label>
+                <input
+                  type="text"
+                  value={settingsForm.address}
+                  onChange={(e) => setSettingsForm({ ...settingsForm, address: e.target.value })}
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                  Google Maps Embed URL
+                </label>
+                <input
+                  type="url"
+                  value={settingsForm.maps_embed_url}
+                  onChange={(e) =>
+                    setSettingsForm({ ...settingsForm, maps_embed_url: e.target.value })
+                  }
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="mt-7 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="rounded-full bg-[#121110] px-7 py-3 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420] disabled:opacity-60"
+              >
+                {savingSettings ? "Saving..." : "Save Studio Settings"}
+              </button>
+            </div>
+          </form>
+        )}
+      </main>
+    </div>
+  );
+}
