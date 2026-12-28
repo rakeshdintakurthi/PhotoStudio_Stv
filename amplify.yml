@@ -6,7 +6,7 @@ frontend:
         - npm ci --cache .npm --prefer-offline
     build:
       commands:
-        - env | grep -E '^(DATABASE_URL|SUPABASE_URL|SUPABASE_SECRET_KEY|AUTH_SECRET|ADMIN_EMAIL|ADMIN_PASSWORD|FORCE_HTTPS_COOKIE)=' >> .env.production || true
+        - node -e "const fs=require('fs');const keys=['DATABASE_URL','SUPABASE_URL','SUPABASE_SECRET_KEY','AUTH_SECRET','ADMIN_EMAIL','ADMIN_PASSWORD','FORCE_HTTPS_COOKIE'];const present=keys.filter(k=>process.env[k]);fs.appendFileSync('.env.production',present.map(k=>k+'='+process.env[k]).join('\n')+'\n');console.log('Wrote env keys:',present.join(','));"
         - npm run build
   artifacts:
     baseDirectory: .next
