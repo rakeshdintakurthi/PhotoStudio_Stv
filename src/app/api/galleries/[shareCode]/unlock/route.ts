@@ -10,9 +10,9 @@ export async function POST(
   const { password } = await req.json();
 
   const db = getDb();
-  const event = db
+  const event = (await db
     .prepare("SELECT id, password_hash FROM events WHERE share_code = ?")
-    .get(shareCode) as { id: number; password_hash: string | null } | undefined;
+    .get(shareCode)) as { id: number; password_hash: string | null } | undefined;
 
   if (!event) {
     return NextResponse.json({ error: "Gallery not found." }, { status: 404 });

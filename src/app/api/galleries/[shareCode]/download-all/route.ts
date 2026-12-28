@@ -1,10 +1,8 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import JSZip from "jszip";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getStudioSettings } from "@/lib/db";
 import { isAdminAuthenticated, isAlbumUnlocked } from "@/lib/auth";
-import { applyWatermark } from "@/lib/storage";
+import { applyWatermark, fetchImageBuffer } from "@/lib/storage";
 
 export async function GET(
   _req: NextRequest,
@@ -13,9 +11,9 @@ export async function GET(
   const { shareCode } = await params;
   const db = getDb();
 
-  const event = db
+  const event = (await db
     .prepare("SELECT * FROM events WHERE share_code = ?")
-    .get(shareCode) as
+    .get(shareCode)) as
     | {
         id: number;
         title: string;
@@ -44,19 +42,19 @@ export async function GET(
     }
   }
 
-  const photos = db
+  const photos = (await db
     .prepare("SELECT * FROM photos WHERE event_id = ? ORDER BY sort_order ASC, id ASC")
-    .all(event.id) as { original_name: string; url: string }[];
+    .all(event.id)) as { original_name: string; url: string }[];
 
   const zip = new JSZip();
-  const settings = getStudioSettings();
+  const settings = await getStudioSettings();
 
   for (let i = 0; i < photos.length; i++) {
     const p = photos[i];
     try {
       const buf = event.watermark_enabled
         ? await applyWatermark(p.url, settings.watermark_text || settings.studio_name)
-        : await fs.readFile(path.join(process.cwd(), "public", p.url.replace(/^\//, "")));
+        : await fetchImageBuffer(p.url);
       const safeName = `${String(i + 1).padStart(3, "0")}-${p.original_name.replace(/[^a-zA-Z0-9._-]/g, "_")}`;
       zip.file(safeName, buf);
     } catch {

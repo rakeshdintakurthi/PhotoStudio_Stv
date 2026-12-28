@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useSyncExternalStore } from "react";
 import { TRANSLATIONS, type Lang } from "@/lib/i18n";
 
 interface LanguageContextValue {
@@ -15,19 +15,30 @@ const LanguageContext = createContext<LanguageContextValue>({
   t: TRANSLATIONS.en,
 });
 
-export function LanguageProvider({ children }: { children: React.ReactNode }) {
-  const [lang, setLangState] = useState<Lang>("en");
+function subscribe(callback: () => void) {
+  window.addEventListener("storage", callback);
+  window.addEventListener("stv-lang-change", callback);
+  return () => {
+    window.removeEventListener("storage", callback);
+    window.removeEventListener("stv-lang-change", callback);
+  };
+}
 
-  useEffect(() => {
-    const saved = window.localStorage.getItem("stv_lang");
-    if (saved === "te" || saved === "en") {
-      setLangState(saved);
-    }
-  }, []);
+function getSnapshot(): Lang {
+  const saved = window.localStorage.getItem("stv_lang");
+  return saved === "te" ? "te" : "en";
+}
+
+function getServerSnapshot(): Lang {
+  return "en";
+}
+
+export function LanguageProvider({ children }: { children: React.ReactNode }) {
+  const lang = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 
   function setLang(next: Lang) {
-    setLangState(next);
     window.localStorage.setItem("stv_lang", next);
+    window.dispatchEvent(new Event("stv-lang-change"));
   }
 
   return (

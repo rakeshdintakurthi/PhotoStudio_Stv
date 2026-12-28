@@ -2,11 +2,9 @@ import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, slugify } from "@/lib/db";
 import { hashPassword, isAdminAuthenticated } from "@/lib/auth";
-import { saveCoverOrBrandingImage } from "@/lib/storage";
-import { ensureSeeded } from "@/lib/seed";
+import { processUploadedCoverOrBranding } from "@/lib/storage";
 
 export async function GET(req: NextRequest) {
-  await ensureSeeded();
   const db = getDb();
   const url = req.nextUrl;
   const schoolId = url.searchParams.get("schoolId");
@@ -22,7 +20,9 @@ export async function GET(req: NextRequest) {
 
   if (!isAdmin) {
     conditions.push("e.is_public = 1");
-    conditions.push("(e.expires_at IS NULL OR e.expires_at = '' OR date(e.expires_at) >= date('now'))");
+    conditions.push(
+      "(e.expires_at IS NULL OR e.expires_at = '' OR CAST(e.expires_at AS date) >= CURRENT_DATE)"
+    );
   }
   if (schoolId) {
     conditions.push("e.school_id = ?");
@@ -37,34 +37,35 @@ export async function GET(req: NextRequest) {
     params.push(category);
   }
   if (q) {
-    conditions.push("(e.title LIKE ? OR s.name LIKE ? OR e.academic_year LIKE ? OR e.event_date LIKE ?)");
+    conditions.push("(e.title ILIKE ? OR s.name ILIKE ? OR e.academic_year ILIKE ? OR e.event_date ILIKE ?)");
     const like = `%${q}%`;
     params.push(like, like, like, like);
   }
 
   const where = conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : "";
 
-  const events = db
-    .prepare(`
-      SELECT
-        e.*,
-        s.name as school_name,
-        s.city as school_city,
-        COUNT(p.id) as photo_count,
-        CASE WHEN e.password_hash IS NOT NULL AND e.password_hash != '' THEN 1 ELSE 0 END as is_protected
-      FROM events e
-      JOIN schools s ON s.id = e.school_id
-      LEFT JOIN photos p ON p.event_id = e.id
-      ${where}
-      GROUP BY e.id
-      ORDER BY e.created_at DESC, e.id DESC
-    `)
-    .all(...params)
-    .map((row: unknown) => {
-      const r = row as Record<string, unknown>;
-      delete r.password_hash;
-      return r;
-    });
+  const events = (
+    await db
+      .prepare(`
+        SELECT
+          e.*,
+          s.name as school_name,
+          s.city as school_city,
+          COUNT(p.id) as photo_count,
+          CASE WHEN e.password_hash IS NOT NULL AND e.password_hash != '' THEN 1 ELSE 0 END as is_protected
+        FROM events e
+        JOIN schools s ON s.id = e.school_id
+        LEFT JOIN photos p ON p.event_id = e.id
+        ${where}
+        GROUP BY e.id, s.name, s.city
+        ORDER BY e.created_at DESC, e.id DESC
+      `)
+      .all(...params)
+  ).map((row: unknown) => {
+    const r = { ...(row as Record<string, unknown>) };
+    delete r.password_hash;
+    return r;
+  });
 
   return NextResponse.json(events);
 }
@@ -75,19 +76,25 @@ export async function POST(req: NextRequest) {
   }
 
   const db = getDb();
-  const formData = await req.formData();
+  const body = await req.json();
 
-  const schoolId = Number(formData.get("school_id"));
-  const title = String(formData.get("title") || "").trim();
-  const eventDate = String(formData.get("event_date") || "").trim();
-  const academicYear = String(formData.get("academic_year") || "2026-27").trim();
-  const category = String(formData.get("category") || "Annual Day Functions").trim();
-  const description = String(formData.get("description") || "").trim();
-  const isPublic = formData.get("is_public") === "0" ? 0 : 1;
-  const allowDownloads = formData.get("allow_downloads") === "0" ? 0 : 1;
-  const watermarkEnabled = formData.get("watermark_enabled") === "1" ? 1 : 0;
-  const password = String(formData.get("password") || "").trim();
-  const expiresAt = String(formData.get("expires_at") || "").trim() || null;
+  const schoolId = Number(body.school_id);
+  const title = String(body.title || "").trim();
+  const eventDate = String(body.event_date || "").trim();
+  const academicYear = String(body.academic_year || "2026-27").trim();
+  const category = String(body.category || "Annual Day Functions").trim();
+  const description = String(body.description || "").trim();
+  const isPublic = body.is_public === 0 || body.is_public === false || body.is_public === "0" ? 0 : 1;
+  const allowDownloads =
+    body.allow_downloads === 0 || body.allow_downloads === false || body.allow_downloads === "0"
+      ? 0
+      : 1;
+  const watermarkEnabled =
+    body.watermark_enabled === 1 || body.watermark_enabled === true || body.watermark_enabled === "1"
+      ? 1
+      : 0;
+  const password = String(body.password || "").trim();
+  const expiresAt = String(body.expires_at || "").trim() || null;
 
   if (!schoolId || !title || !eventDate) {
     return NextResponse.json(
@@ -96,7 +103,7 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const school = db.prepare("SELECT name FROM schools WHERE id = ?").get(schoolId) as
+  const school = (await db.prepare("SELECT name FROM schools WHERE id = ?").get(schoolId)) as
     | { name: string }
     | undefined;
   if (!school) {
@@ -104,10 +111,12 @@ export async function POST(req: NextRequest) {
   }
 
   let coverImageUrl: string | null = null;
-  const coverFile = formData.get("cover");
-  if (coverFile instanceof File && coverFile.size > 0) {
-    const buffer = Buffer.from(await coverFile.arrayBuffer());
-    coverImageUrl = await saveCoverOrBrandingImage("covers", buffer, coverFile.name);
+  if (typeof body.cover_path === "string" && body.cover_path.trim()) {
+    coverImageUrl = await processUploadedCoverOrBranding(
+      "covers",
+      body.cover_path.trim(),
+      typeof body.cover_name === "string" ? body.cover_name : "cover.jpg"
+    );
   }
 
   const slug = slugify(title) || "event";
@@ -115,7 +124,7 @@ export async function POST(req: NextRequest) {
   const shareCode = `${slugify(school.name).slice(0, 14)}-${slug.slice(0, 18)}-${shortRand}`;
   const passwordHash = password ? hashPassword(password) : null;
 
-  const res = db
+  const res = await db
     .prepare(`
       INSERT INTO events (
         school_id, title, slug, share_code, event_date, academic_year,
@@ -140,13 +149,15 @@ export async function POST(req: NextRequest) {
       expiresAt
     );
 
-  const created = db
-    .prepare(`
-      SELECT e.*, s.name as school_name, 0 as photo_count
-      FROM events e JOIN schools s ON s.id = e.school_id
-      WHERE e.id = ?
-    `)
-    .get(Number(res.lastInsertRowid)) as Record<string, unknown>;
+  const created = {
+    ...((await db
+      .prepare(`
+        SELECT e.*, s.name as school_name, 0 as photo_count
+        FROM events e JOIN schools s ON s.id = e.school_id
+        WHERE e.id = ?
+      `)
+      .get(Number(res.lastInsertRowid))) as Record<string, unknown>),
+  };
   delete created.password_hash;
 
   return NextResponse.json(created, { status: 201 });

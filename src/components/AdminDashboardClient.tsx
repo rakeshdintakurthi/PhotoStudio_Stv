@@ -204,33 +204,79 @@ export function AdminDashboardClient({
     setShowEventForm(true);
   }
 
+  async function uploadFileToSupabase(
+    folder: "tmp-photos" | "tmp-covers" | "tmp-branding",
+    file: File
+  ): Promise<{ path: string; originalName: string }> {
+    const signRes = await fetch("/api/uploads/sign", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ folder, filename: file.name }),
+    });
+    if (!signRes.ok) {
+      throw new Error("Failed to get signed upload URL.");
+    }
+    const { signedUrl, path } = (await signRes.json()) as {
+      signedUrl: string;
+      path: string;
+    };
+
+    const uploadRes = await fetch(signedUrl, {
+      method: "PUT",
+      headers: { "Content-Type": file.type || "application/octet-stream" },
+      body: file,
+    });
+    if (!uploadRes.ok) {
+      throw new Error(`Storage upload failed for ${file.name}.`);
+    }
+    return { path, originalName: file.name };
+  }
+
   async function handleSaveEvent(e: React.FormEvent) {
     e.preventDefault();
     setSavingEvent(true);
     try {
-      const fd = new FormData();
-      fd.append("school_id", eventForm.school_id);
-      fd.append("title", eventForm.title);
-      fd.append("event_date", eventForm.event_date);
-      fd.append("academic_year", eventForm.academic_year);
-      fd.append("category", eventForm.category);
-      fd.append("description", eventForm.description);
-      fd.append("is_public", eventForm.is_public ? "1" : "0");
-      fd.append("allow_downloads", eventForm.allow_downloads ? "1" : "0");
-      fd.append("watermark_enabled", eventForm.watermark_enabled ? "1" : "0");
-      fd.append("expires_at", eventForm.expires_at);
-      if (eventForm.password) fd.append("password", eventForm.password);
-      if (eventForm.clear_password) fd.append("clear_password", "1");
-      if (coverFile) fd.append("cover", coverFile);
+      let cover_path: string | undefined;
+      let cover_name: string | undefined;
+      if (coverFile) {
+        const uploaded = await uploadFileToSupabase("tmp-covers", coverFile);
+        cover_path = uploaded.path;
+        cover_name = uploaded.originalName;
+      }
+
+      const payload: Record<string, unknown> = {
+        school_id: Number(eventForm.school_id),
+        title: eventForm.title,
+        event_date: eventForm.event_date,
+        academic_year: eventForm.academic_year,
+        category: eventForm.category,
+        description: eventForm.description,
+        is_public: eventForm.is_public ? 1 : 0,
+        allow_downloads: eventForm.allow_downloads ? 1 : 0,
+        watermark_enabled: eventForm.watermark_enabled ? 1 : 0,
+        expires_at: eventForm.expires_at,
+        clear_password: eventForm.clear_password,
+      };
+      if (eventForm.password) payload.password = eventForm.password;
+      if (cover_path) {
+        payload.cover_path = cover_path;
+        payload.cover_name = cover_name;
+      }
 
       const url = editingEventId ? `/api/events/${editingEventId}` : "/api/events";
       const method = editingEventId ? "PATCH" : "POST";
-      const res = await fetch(url, { method, body: fd });
+      const res = await fetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       if (res.ok) {
         setShowEventForm(false);
         await refreshData();
         showToast(editingEventId ? "Event updated." : "Event created.");
       }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save event.");
     } finally {
       setSavingEvent(false);
     }
@@ -294,19 +340,32 @@ export function AdminDashboardClient({
     if (files.length === 0) return;
 
     setUploadProgress({ done: 0, total: files.length });
-    const batchSize = 5;
-    for (let i = 0; i < files.length; i += batchSize) {
-      const batch = files.slice(i, i + batchSize);
-      const fd = new FormData();
-      for (const f of batch) fd.append("files", f);
-      await fetch(`/api/events/${activeEvent.id}/photos`, { method: "POST", body: fd });
-      setUploadProgress({ done: Math.min(i + batch.length, files.length), total: files.length });
-    }
+    try {
+      const batchSize = 3;
+      for (let i = 0; i < files.length; i += batchSize) {
+        const batch = files.slice(i, i + batchSize);
+        const uploadedItems = await Promise.all(
+          batch.map((f) => uploadFileToSupabase("tmp-photos", f))
+        );
+        const res = await fetch(`/api/events/${activeEvent.id}/photos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items: uploadedItems }),
+        });
+        if (!res.ok) {
+          throw new Error("Failed to process uploaded photos.");
+        }
+        setUploadProgress({ done: Math.min(i + batch.length, files.length), total: files.length });
+      }
 
-    setUploadProgress(null);
-    await openPhotoManager(activeEvent);
-    await refreshData();
-    showToast(`${files.length} photo(s) uploaded.`);
+      await openPhotoManager(activeEvent);
+      await refreshData();
+      showToast(`${files.length} photo(s) uploaded.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Upload failed.");
+    } finally {
+      setUploadProgress(null);
+    }
   }
 
   async function handleDeletePhoto(photoId: number) {
@@ -321,12 +380,19 @@ export function AdminDashboardClient({
 
   async function handleReplacePhoto(photoId: number, file: File | undefined) {
     if (!file || !activeEvent) return;
-    const fd = new FormData();
-    fd.append("file", file);
-    const res = await fetch(`/api/photos/${photoId}`, { method: "PUT", body: fd });
-    if (res.ok) {
-      await openPhotoManager(activeEvent);
-      showToast("Photo replaced.");
+    try {
+      const uploaded = await uploadFileToSupabase("tmp-photos", file);
+      const res = await fetch(`/api/photos/${photoId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(uploaded),
+      });
+      if (res.ok) {
+        await openPhotoManager(activeEvent);
+        showToast("Photo replaced.");
+      }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Photo replacement failed.");
     }
   }
 
@@ -349,21 +415,37 @@ export function AdminDashboardClient({
     e.preventDefault();
     setSavingSettings(true);
     try {
-      const fd = new FormData();
-      fd.append("studio_name", settingsForm.studio_name);
-      fd.append("tagline", settingsForm.tagline);
-      fd.append("phone", settingsForm.phone);
-      fd.append("whatsapp", settingsForm.whatsapp);
-      fd.append("email", settingsForm.email);
-      fd.append("address", settingsForm.address);
-      fd.append("maps_embed_url", settingsForm.maps_embed_url);
-      fd.append("instagram_url", settingsForm.instagram_url);
-      fd.append("facebook_url", settingsForm.facebook_url);
-      fd.append("youtube_url", settingsForm.youtube_url);
-      fd.append("watermark_text", settingsForm.watermark_text);
-      if (logoFile) fd.append("logo", logoFile);
+      let logo_path: string | undefined;
+      let logo_name: string | undefined;
+      if (logoFile) {
+        const uploaded = await uploadFileToSupabase("tmp-branding", logoFile);
+        logo_path = uploaded.path;
+        logo_name = uploaded.originalName;
+      }
 
-      const res = await fetch("/api/studio", { method: "PUT", body: fd });
+      const payload: Record<string, unknown> = {
+        studio_name: settingsForm.studio_name,
+        tagline: settingsForm.tagline,
+        phone: settingsForm.phone,
+        whatsapp: settingsForm.whatsapp,
+        email: settingsForm.email,
+        address: settingsForm.address,
+        maps_embed_url: settingsForm.maps_embed_url,
+        instagram_url: settingsForm.instagram_url,
+        facebook_url: settingsForm.facebook_url,
+        youtube_url: settingsForm.youtube_url,
+        watermark_text: settingsForm.watermark_text,
+      };
+      if (logo_path) {
+        payload.logo_path = logo_path;
+        payload.logo_name = logo_name;
+      }
+
+      const res = await fetch("/api/studio", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
       if (res.ok) {
         const updated = await res.json();
         setSettings(updated);
@@ -371,6 +453,8 @@ export function AdminDashboardClient({
         setLogoFile(null);
         showToast("Studio branding & settings saved.");
       }
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : "Failed to save settings.");
     } finally {
       setSavingSettings(false);
     }

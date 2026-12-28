@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { isAdminAuthenticated } from "@/lib/auth";
-import { saveEventPhoto } from "@/lib/storage";
+import { processUploadedEventPhoto } from "@/lib/storage";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
-  const photos = db
+  const photos = await db
     .prepare("SELECT * FROM photos WHERE event_id = ? ORDER BY sort_order ASC, id ASC")
     .all(Number(id));
   return NextResponse.json(photos);
@@ -21,25 +21,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const eventId = Number(id);
   const db = getDb();
 
-  const event = db
+  const event = (await db
     .prepare("SELECT id, cover_image_url FROM events WHERE id = ?")
-    .get(eventId) as { id: number; cover_image_url: string | null } | undefined;
+    .get(eventId)) as { id: number; cover_image_url: string | null } | undefined;
 
   if (!event) {
     return NextResponse.json({ error: "Event not found." }, { status: 404 });
   }
 
-  const formData = await req.formData();
-  const files = formData.getAll("files").filter((f): f is File => f instanceof File && f.size > 0);
+  const body = await req.json();
+  const items = Array.isArray(body.items)
+    ? body.items.filter(
+        (it: unknown): it is { path: string; originalName: string } =>
+          typeof it === "object" &&
+          it !== null &&
+          typeof (it as { path?: unknown }).path === "string" &&
+          typeof (it as { originalName?: unknown }).originalName === "string"
+      )
+    : [];
 
-  if (files.length === 0) {
-    return NextResponse.json({ error: "No valid image files provided." }, { status: 400 });
+  if (items.length === 0) {
+    return NextResponse.json({ error: "No uploaded photo paths provided." }, { status: 400 });
   }
 
-  const maxSortRow = db
-    .prepare("SELECT COALESCE(MAX(sort_order), 0) as maxSort FROM photos WHERE event_id = ?")
-    .get(eventId) as { maxSort: number };
-  let sortOrder = maxSortRow.maxSort + 1;
+  const maxSortRow = (await db
+    .prepare('SELECT COALESCE(MAX(sort_order), 0) as "maxSort" FROM photos WHERE event_id = ?')
+    .get(eventId)) as { maxSort: number };
+  let sortOrder = Number(maxSortRow?.maxSort ?? 0) + 1;
 
   const insertStmt = db.prepare(`
     INSERT INTO photos (event_id, filename, original_name, url, thumb_url, width, height, size_bytes, sort_order)
@@ -47,13 +55,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   `);
 
   const inserted = [];
-  for (const file of files) {
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const saved = await saveEventPhoto(eventId, buffer, file.name);
-    const res = insertStmt.run(
+  for (const item of items) {
+    const saved = await processUploadedEventPhoto(eventId, item.path, item.originalName);
+    const res = await insertStmt.run(
       eventId,
       saved.filename,
-      file.name,
+      item.originalName,
       saved.url,
       saved.thumbUrl,
       saved.width,
@@ -61,13 +68,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       saved.sizeBytes,
       sortOrder++
     );
-    inserted.push(db.prepare("SELECT * FROM photos WHERE id = ?").get(Number(res.lastInsertRowid)));
+    inserted.push(
+      await db.prepare("SELECT * FROM photos WHERE id = ?").get(Number(res.lastInsertRowid))
+    );
   }
 
-  // Auto-set cover image if the event doesn't have one yet
   if (!event.cover_image_url && inserted.length > 0) {
     const first = inserted[0] as { url: string };
-    db.prepare("UPDATE events SET cover_image_url = ? WHERE id = ?").run(first.url, eventId);
+    await db.prepare("UPDATE events SET cover_image_url = ? WHERE id = ?").run(first.url, eventId);
   }
 
   return NextResponse.json({ uploaded: inserted }, { status: 201 });

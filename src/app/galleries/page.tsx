@@ -1,7 +1,6 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getDb, getStudioSettings, toPlain } from "@/lib/db";
-import { ensureSeeded } from "@/lib/seed";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
@@ -9,31 +8,30 @@ import { GalleriesExplorer, type PublicEventCard, type SchoolOption } from "@/co
 
 async function GalleriesContent() {
   await connection();
-  await ensureSeeded();
-  const settings = getStudioSettings();
+  const settings = await getStudioSettings();
   const db = getDb();
 
   const events = toPlain(
-    db
+    (await db
       .prepare(`
-      SELECT
-        e.id, e.school_id, s.name as school_name, e.title, e.share_code,
-        e.event_date, e.academic_year, e.category, e.description, e.cover_image_url,
-        COUNT(p.id) as photo_count,
-        CASE WHEN e.password_hash IS NOT NULL AND e.password_hash != '' THEN 1 ELSE 0 END as is_protected
-      FROM events e
-      JOIN schools s ON s.id = e.school_id
-      LEFT JOIN photos p ON p.event_id = e.id
-      WHERE e.is_public = 1
-        AND (e.expires_at IS NULL OR e.expires_at = '' OR date(e.expires_at) >= date('now'))
-      GROUP BY e.id
-      ORDER BY e.created_at DESC, e.id DESC
-    `)
-      .all() as unknown as PublicEventCard[]
+        SELECT
+          e.id, e.school_id, s.name as school_name, e.title, e.share_code,
+          e.event_date, e.academic_year, e.category, e.description, e.cover_image_url,
+          COUNT(p.id) as photo_count,
+          CASE WHEN e.password_hash IS NOT NULL AND e.password_hash != '' THEN 1 ELSE 0 END as is_protected
+        FROM events e
+        JOIN schools s ON s.id = e.school_id
+        LEFT JOIN photos p ON p.event_id = e.id
+        WHERE e.is_public = 1
+          AND (e.expires_at IS NULL OR e.expires_at = '' OR CAST(e.expires_at AS date) >= CURRENT_DATE)
+        GROUP BY e.id, s.name
+        ORDER BY e.created_at DESC, e.id DESC
+      `)
+      .all()) as unknown as PublicEventCard[]
   );
 
   const schools = toPlain(
-    db.prepare("SELECT id, name FROM schools ORDER BY name ASC").all() as unknown as SchoolOption[]
+    (await db.prepare("SELECT id, name FROM schools ORDER BY name ASC").all()) as unknown as SchoolOption[]
   );
 
   return (

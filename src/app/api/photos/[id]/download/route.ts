@@ -1,22 +1,20 @@
-import fs from "node:fs/promises";
-import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { getDb, getStudioSettings } from "@/lib/db";
 import { isAdminAuthenticated, isAlbumUnlocked } from "@/lib/auth";
-import { applyWatermark } from "@/lib/storage";
+import { applyWatermark, fetchImageBuffer } from "@/lib/storage";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const db = getDb();
 
-  const row = db
+  const row = (await db
     .prepare(`
       SELECT p.*, e.allow_downloads, e.watermark_enabled, e.password_hash, e.expires_at
       FROM photos p
       JOIN events e ON e.id = p.event_id
       WHERE p.id = ?
     `)
-    .get(Number(id)) as
+    .get(Number(id))) as
     | {
         id: number;
         event_id: number;
@@ -48,11 +46,10 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
 
   let fileBuffer: Buffer;
   if (row.watermark_enabled) {
-    const settings = getStudioSettings();
+    const settings = await getStudioSettings();
     fileBuffer = await applyWatermark(row.url, settings.watermark_text || settings.studio_name);
   } else {
-    const absPath = path.join(process.cwd(), "public", row.url.replace(/^\//, ""));
-    fileBuffer = await fs.readFile(absPath);
+    fileBuffer = await fetchImageBuffer(row.url);
   }
 
   const downloadName = row.original_name.replace(/[^a-zA-Z0-9._-]/g, "_");

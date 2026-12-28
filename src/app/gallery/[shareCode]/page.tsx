@@ -4,7 +4,6 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb, getStudioSettings, toPlain, type Photo } from "@/lib/db";
 import { isAdminAuthenticated, isAlbumUnlocked } from "@/lib/auth";
-import { ensureSeeded } from "@/lib/seed";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
@@ -13,18 +12,17 @@ import { EventGalleryClient } from "@/components/EventGalleryClient";
 async function GalleryPageContent({ params }: { params: Promise<{ shareCode: string }> }) {
   await connection();
   const { shareCode } = await params;
-  await ensureSeeded();
-  const settings = getStudioSettings();
+  const settings = await getStudioSettings();
   const db = getDb();
 
-  const event = db
+  const event = (await db
     .prepare(`
       SELECT e.*, s.name as school_name
       FROM events e
       JOIN schools s ON s.id = e.school_id
       WHERE e.share_code = ?
     `)
-    .get(shareCode) as
+    .get(shareCode)) as
     | {
         id: number;
         title: string;
@@ -79,11 +77,11 @@ async function GalleryPageContent({ params }: { params: Promise<{ shareCode: str
 
   let photos: Photo[] = [];
   if (!needsPassword) {
-    db.prepare("UPDATE events SET view_count = view_count + 1 WHERE id = ?").run(event.id);
+    await db.prepare("UPDATE events SET view_count = view_count + 1 WHERE id = ?").run(event.id);
     photos = toPlain(
-      db
+      (await db
         .prepare("SELECT * FROM photos WHERE event_id = ? ORDER BY sort_order ASC, id ASC")
-        .all(event.id) as unknown as Photo[]
+        .all(event.id)) as unknown as Photo[]
     );
   }
 
