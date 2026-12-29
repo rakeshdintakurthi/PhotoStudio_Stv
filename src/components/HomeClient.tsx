@@ -14,12 +14,10 @@ import {
   MapPin,
   MessageCircle,
   Calendar,
-  PartyPopper,
-  Star,
 } from "lucide-react";
 import type { EventAlbum, StudioSettings } from "@/lib/db";
 import { useLanguage } from "@/components/LanguageProvider";
-import { NewYearCelebration } from "@/components/NewYearCelebration";
+import { OpeningIntro } from "@/components/OpeningIntro";
 
 const SERVICE_ICONS = [Camera, Award, Music, GraduationCap, Users, Sparkles];
 
@@ -61,53 +59,7 @@ export function HomeClient({
 
   return (
     <main className="flex-1">
-      <NewYearCelebration studioName={settings.studio_name} logoUrl={settings.logo_url} />
-      {/* BRIGHT EDITORIAL NEW YEAR 2026 CELEBRATION SECTION */}
-      <section className="relative overflow-hidden border-b border-slate-200 bg-gradient-to-br from-white via-slate-50/70 to-amber-50/50">
-        <div className="pointer-events-none absolute -left-16 top-0 h-56 w-56 rounded-full bg-[#FDE047]/15 blur-3xl" />
-        <div className="pointer-events-none absolute -right-16 bottom-0 h-56 w-56 rounded-full bg-[#C81E2B]/8 blur-3xl" />
-        <Star className="animate-twinkle pointer-events-none absolute left-[6%] top-6 h-4 w-4 fill-[#D4AF37]/60 text-[#D4AF37]" />
-        <Sparkles className="animate-float-slow pointer-events-none absolute right-[8%] top-7 h-5 w-5 text-[#D4AF37]" />
-
-        <div className="relative mx-auto flex max-w-7xl flex-col items-center justify-between gap-8 px-4 py-10 text-center sm:px-6 md:flex-row md:py-12 md:text-left lg:px-8">
-          <div className="flex flex-col items-center gap-6 md:flex-row">
-            {settings.logo_url && (
-              <div className="animate-float-slow flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white p-1.5 shadow-md ring-2 ring-[#D4AF37]/70">
-                <img
-                  src={settings.logo_url}
-                  alt={settings.studio_name}
-                  className="h-full w-full rounded-full object-cover"
-                />
-              </div>
-            )}
-            <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-[#D4AF37]/40 bg-amber-50/80 px-3.5 py-1 text-[11px] font-bold uppercase tracking-[0.22em] text-[#9A7420]">
-                <PartyPopper className="h-3.5 w-3.5 text-[#C81E2B]" />
-                Season&apos;s Greetings • 2026
-                <Sparkles className="h-3.5 w-3.5 text-[#D4AF37]" />
-              </p>
-              <h2 className="font-editorial mt-2.5 text-3xl font-bold tracking-tight text-[#132247] sm:text-5xl">
-                Happy New Year 2026
-              </h2>
-              <p className="mt-1 text-lg font-bold text-[#C81E2B] sm:text-2xl">
-                మీకు మరియు మీ కుటుంబ సభ్యులకు నూతన సంవత్సర శుభాకాంక్షలు
-              </p>
-              <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-                Wishing all students, parents, educators, and families a bright, joyful, and
-                unforgettable year ahead.
-              </p>
-            </div>
-          </div>
-
-          <Link
-            href="/galleries"
-            className="inline-flex shrink-0 items-center gap-2.5 rounded-full bg-[#132247] px-7 py-3.5 text-sm font-semibold text-white shadow-sm transition hover:-translate-y-0.5 hover:bg-[#1E3A8A]"
-          >
-            {t.hero.exploreBtn}
-            <ArrowRight className="h-4 w-4 text-[#FDE047]" />
-          </Link>
-        </div>
-      </section>
+      <OpeningIntro logoUrl={settings.logo_url} studioName={settings.studio_name} />
 
       {/* HERO SECTION */}
       <section className="relative overflow-hidden bg-[#0B1328] text-white">
