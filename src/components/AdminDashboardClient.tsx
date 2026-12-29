@@ -22,11 +22,13 @@ import {
   Plus,
   RefreshCw,
   Settings,
+  Sparkles,
   Trash2,
   Upload,
   X,
 } from "lucide-react";
 import type { Photo, School, StudioSettings } from "@/lib/db";
+import { ImageUploader } from "@/components/ImageUploader";
 
 export interface AdminEventRow {
   id: number;
@@ -58,7 +60,7 @@ const CATEGORIES = [
   "Special Events",
 ];
 
-type TabKey = "overview" | "schools" | "events" | "settings";
+type TabKey = "overview" | "schools" | "events" | "r2-gallery" | "settings";
 
 export function AdminDashboardClient({
   initialSettings,
@@ -461,9 +463,9 @@ export function AdminDashboardClient({
   }
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-[#121110]">
+    <div className="min-h-screen bg-slate-50/60 text-[#0F172A]">
       {/* Top Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E5DEC9] bg-white/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-slate-200 bg-white shadow-2xs">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3.5 sm:px-6 lg:px-8">
           <div className="flex items-center gap-3">
             {settings.logo_url && (
@@ -509,6 +511,7 @@ export function AdminDashboardClient({
             { key: "overview", label: "Overview", icon: LayoutDashboard },
             { key: "schools", label: "Schools", icon: Building2 },
             { key: "events", label: "Events & Photos", icon: Images },
+            { key: "r2-gallery", label: "R2 Gallery Upload", icon: Upload },
             { key: "settings", label: "Studio Branding", icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
@@ -543,6 +546,33 @@ export function AdminDashboardClient({
         {/* OVERVIEW TAB */}
         {tab === "overview" && (
           <div className="space-y-8">
+            <div className="flex flex-col items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-gradient-to-r from-white via-slate-50 to-amber-50/60 px-6 py-6 shadow-sm sm:flex-row">
+              <div className="flex items-center gap-4">
+                {settings.logo_url && (
+                  <img
+                    src={settings.logo_url}
+                    alt={settings.studio_name}
+                    className="h-14 w-14 rounded-full bg-white p-0.5 object-cover ring-2 ring-[#D4AF37]/70"
+                  />
+                )}
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-[0.2em] text-[#9A7420]">
+                    <Sparkles className="h-3.5 w-3.5 text-[#C81E2B]" />
+                    {settings.studio_name}
+                  </p>
+                  <h2 className="font-editorial text-2xl font-bold text-[#132247] sm:text-3xl">
+                    Happy New Year 2026
+                  </h2>
+                  <p className="text-sm font-semibold text-[#C81E2B]">
+                    మీకు మరియు మీ కుటుంబ సభ్యులకు నూతన సంవత్సర శుభాకాంక్షలు
+                  </p>
+                </div>
+              </div>
+              <p className="text-xs text-slate-600 sm:text-sm">
+                Wishing your studio and every partner school a bright year ahead.
+              </p>
+            </div>
+
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
               {[
                 { label: "Total Schools", value: schools.length, icon: Building2 },
@@ -554,7 +584,7 @@ export function AdminDashboardClient({
                 return (
                   <div
                     key={stat.label}
-                    className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs"
+                    className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm transition hover:shadow-md"
                   >
                     <div className="flex items-center justify-between">
                       <p className="text-xs font-semibold uppercase tracking-wider text-[#6D675F]">
@@ -570,7 +600,7 @@ export function AdminDashboardClient({
               })}
             </div>
 
-            <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+            <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
                   <h2 className="font-editorial text-2xl font-semibold">Recent Event Albums</h2>
@@ -657,7 +687,7 @@ export function AdminDashboardClient({
         {tab === "schools" && (
           <div className="grid gap-8 lg:grid-cols-12">
             <div className="lg:col-span-4">
-              <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="font-editorial text-2xl font-semibold">
                   {editingSchoolId ? "Edit School" : "Add New School"}
                 </h2>
@@ -726,7 +756,7 @@ export function AdminDashboardClient({
             </div>
 
             <div className="lg:col-span-8">
-              <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs">
+              <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
                 <h2 className="font-editorial text-2xl font-semibold">Registered Schools</h2>
                 <div className="mt-4 divide-y divide-[#F1ECE3]">
                   {schools.map((s) => (
@@ -1242,6 +1272,13 @@ export function AdminDashboardClient({
                 </div>
               </div>
             )}
+          </div>
+        )}
+
+        {/* R2 GALLERY UPLOAD TAB */}
+        {tab === "r2-gallery" && (
+          <div className="mx-auto max-w-3xl">
+            <ImageUploader onUploaded={() => showToast("Images uploaded to R2 gallery.")} />
           </div>
         )}
 

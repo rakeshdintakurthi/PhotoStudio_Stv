@@ -40,17 +40,27 @@ async function GalleriesContent() {
 
       <main className="flex-1 bg-white">
         <section className="border-b border-slate-200 bg-slate-50 py-14 sm:py-16">
-          <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#C81E2B]">
-              Photography Archives
-            </p>
-            <h1 className="font-editorial mt-2 text-4xl font-semibold text-[#132247] sm:text-5xl">
-              School &amp; Event Galleries
-            </h1>
-            <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-              Browse albums organized by school, event, and academic year. Click any event
-              below to view high-resolution photographs.
-            </p>
+          <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-4 sm:flex-row sm:items-end sm:px-6 lg:px-8">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#C81E2B]">
+                Photography Archives
+              </p>
+              <h1 className="font-editorial mt-2 text-4xl font-semibold text-[#132247] sm:text-5xl">
+                School &amp; Event Galleries
+              </h1>
+              <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+                Browse albums organized by school, event, and academic year. Click any event
+                below to view high-resolution photographs.
+              </p>
+            </div>
+            <div className="rounded-2xl bg-gradient-to-r from-[#132247] to-[#C81E2B] px-5 py-3.5 text-white shadow-sm">
+              <p className="text-xs font-bold uppercase tracking-wider text-[#FDE047]">
+                ✨ Happy New Year 2026!
+              </p>
+              <p className="mt-0.5 text-sm font-semibold">
+                మీకు మరియు మీ కుటుంబ సభ్యులకు నూతన సంవత్సర శుభాకాంక్షలు
+              </p>
+            </div>
           </div>
         </section>
 
