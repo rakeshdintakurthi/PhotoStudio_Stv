@@ -4,8 +4,8 @@ import { ensureRuntimeEnv } from "./runtime-env";
 
 function getRedis(): Redis | null {
   ensureRuntimeEnv();
-  const url = process.env.UPSTASH_REDIS_REST_URL;
-  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  const url = process.env.UPSTASH_REDIS_REST_URL?.trim().replace(/^["']|["']$/g, "");
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim().replace(/^["']|["']$/g, "");
   if (!url || !token) return null;
   return new Redis({ url, token });
 }

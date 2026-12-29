@@ -21,7 +21,7 @@ export function ensureRuntimeEnv() {
       for (const line of content.split(/\r?\n/)) {
         const match = line.match(/^([A-Za-z0-9_]+)=(.*)$/);
         if (match && !process.env[match[1]]) {
-          process.env[match[1]] = match[2].trim();
+          process.env[match[1]] = match[2].trim().replace(/^["']|["']$/g, "");
         }
       }
       break;
