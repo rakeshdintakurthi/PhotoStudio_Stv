@@ -4,6 +4,9 @@ const nextConfig: NextConfig = {
   cacheComponents: false,
   partialPrefetching: false,
   serverExternalPackages: ["postgres"],
+  outputFileTracingIncludes: {
+    "/**": [".env.production"],
+  },
   images: {
     remotePatterns: [
       {
