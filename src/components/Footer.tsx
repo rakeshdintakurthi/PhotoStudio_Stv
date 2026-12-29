@@ -78,13 +78,20 @@ export function Footer({ settings }: { settings: StudioSettings }) {
               {t.footer.touchTitle}
             </h4>
             <ul className="mt-4 space-y-3 text-sm text-slate-300">
+              <li className="font-semibold text-white">
+                Chandra Sekhar kanaparthi
+              </li>
               <li className="flex items-start gap-2.5">
                 <Phone className="mt-0.5 h-4 w-4 shrink-0 text-[#E2B76B]" />
-                <span>{settings.phone}</span>
+                <a href="tel:8985800176" className="transition hover:text-white">
+                  8985800176
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <Mail className="mt-0.5 h-4 w-4 shrink-0 text-[#E2B76B]" />
-                <span>{settings.email}</span>
+                <a href="mailto:stelugutv@gmail.com" className="transition hover:text-white">
+                  stelugutv@gmail.com
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 h-4 w-4 shrink-0 text-[#E2B76B]" />
@@ -133,6 +140,16 @@ export function Footer({ settings }: { settings: StudioSettings }) {
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-white/10 pt-6 text-xs text-slate-400 sm:flex-row">
           <p>
             © {new Date().getFullYear()} {settings.studio_name}. {t.footer.rights}
+          </p>
+          <p className="text-center text-slate-300">
+            Chandra Sekhar kanaparthi •{" "}
+            <a href="mailto:stelugutv@gmail.com" className="hover:text-white">
+              stelugutv@gmail.com
+            </a>{" "}
+            •{" "}
+            <a href="tel:8985800176" className="hover:text-white">
+              8985800176
+            </a>
           </p>
           <p>{t.footer.bottomTag}</p>
         </div>
