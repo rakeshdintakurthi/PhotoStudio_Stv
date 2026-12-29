@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowLeft, Lock } from "lucide-react";
 
 export default function AdminLoginPage() {
-  const [email, setEmail] = useState("admin@atelierlumiere.studio");
+  const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
@@ -65,6 +65,7 @@ export default function AdminLoginPage() {
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
+                placeholder="Enter admin email"
                 className="mt-1.5 w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-[#132247] focus:border-[#132247] focus:bg-white focus:outline-none"
               />
             </div>
@@ -96,16 +97,6 @@ export default function AdminLoginPage() {
               {loading ? "Signing in..." : "Sign In to Dashboard"}
             </button>
           </form>
-
-          <div className="mt-6 rounded-xl border border-slate-200 bg-slate-50 p-3.5 text-xs text-slate-600">
-            <p className="font-semibold text-[#132247]">Default Studio Credentials</p>
-            <p className="mt-1">
-              Email: <code className="font-mono">admin@atelierlumiere.studio</code>
-            </p>
-            <p>
-              Password: <code className="font-mono">StudioAdmin2026!</code>
-            </p>
-          </div>
         </div>
       </div>
     </div>

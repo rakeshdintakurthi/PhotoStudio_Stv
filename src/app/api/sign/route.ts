@@ -49,6 +49,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const contentType = typeof body.contentType === "string" ? body.contentType.toLowerCase().trim() : "";
+    const visibility = body.visibility === "private" ? "private" : "public";
     const ext = ALLOWED_MIME_TYPES[contentType];
     if (!ext) {
       return NextResponse.json(
@@ -60,7 +61,8 @@ export async function POST(req: NextRequest) {
     const { bucket, publicUrl } = getR2Config();
     const r2 = getR2Client();
     const reverseTs = 1e13 - Date.now();
-    const key = `gallery/${reverseTs}-${crypto.randomUUID()}.${ext}`;
+    const prefix = visibility === "private" ? "private-gallery" : "gallery";
+    const key = `${prefix}/${reverseTs}-${crypto.randomUUID()}.${ext}`;
 
     const command = new PutObjectCommand({
       Bucket: bucket,

@@ -15,6 +15,7 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
   const navLinks = [
     { label: t.nav.home, href: "/" },
     { label: t.nav.about, href: "/#about" },
+    { label: lang === "te" ? "ఫోటో గ్యాలరీ" : "Photo Gallery", href: "/gallery" },
     { label: t.nav.galleries, href: "/galleries" },
     { label: t.nav.contact, href: "/#contact" },
   ];
@@ -52,7 +53,9 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
             const active =
               item.href === "/"
                 ? pathname === "/"
-                : item.href === "/galleries" && pathname.startsWith("/galleries");
+                : item.href === "/gallery"
+                  ? pathname === "/gallery"
+                  : item.href === "/galleries" && pathname.startsWith("/galleries");
             return (
               <Link
                 key={item.href}

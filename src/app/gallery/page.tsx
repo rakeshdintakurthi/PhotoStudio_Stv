@@ -2,56 +2,73 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
-import { ArrowRight, Images } from "lucide-react";
+import { ArrowRight, Globe, Images, Lock } from "lucide-react";
 import { getStudioSettings } from "@/lib/db";
 import { getR2Client, getR2Config } from "@/lib/r2";
+import { isPrivateGalleryUnlocked } from "@/lib/auth";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
+import { PrivateGalleryGate } from "@/components/PrivateGalleryGate";
 
 async function R2GalleryContent({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; view?: string }>;
 }) {
   await connection();
   const settings = await getStudioSettings();
-  const { token } = await searchParams;
+  const { token, view } = await searchParams;
+  const isPrivateView = view === "private";
+
+  const hasPrivateAccess = isPrivateView ? await isPrivateGalleryUnlocked() : true;
 
   let images: { key: string; url: string }[] = [];
   let nextToken: string | undefined;
   let configError = "";
 
-  try {
-    const { bucket, publicUrl } = getR2Config();
-    if (!publicUrl) {
-      configError = "R2_PUBLIC_URL is not configured yet.";
-    } else {
-      const r2 = getR2Client();
-      const res = await r2.send(
-        new ListObjectsV2Command({
-          Bucket: bucket,
-          Prefix: "gallery/",
-          MaxKeys: 30,
-          ContinuationToken: token || undefined,
-        })
-      );
+  if (!isPrivateView || hasPrivateAccess) {
+    try {
+      const { bucket, publicUrl } = getR2Config();
+      if (!publicUrl) {
+        configError = "R2_PUBLIC_URL is not configured yet.";
+      } else {
+        const r2 = getR2Client();
+        const res = await r2.send(
+          new ListObjectsV2Command({
+            Bucket: bucket,
+            Prefix: isPrivateView ? "private-gallery/" : "gallery/",
+            MaxKeys: 30,
+            ContinuationToken: token || undefined,
+          })
+        );
 
-      images = (res.Contents ?? [])
-        .filter((obj) => Boolean(obj.Key) && !obj.Key!.endsWith("/"))
-        .map((obj) => ({
-          key: obj.Key!,
-          url: `${publicUrl}/${obj.Key}`,
-        }));
+        images = (res.Contents ?? [])
+          .filter(
+            (obj) =>
+              Boolean(obj.Key) &&
+              !obj.Key!.endsWith("/") &&
+              !obj.Key!.endsWith(".passcode.json")
+          )
+          .map((obj) => ({
+            key: obj.Key!,
+            url: `${publicUrl}/${obj.Key}`,
+          }));
 
-      if (res.IsTruncated && res.NextContinuationToken) {
-        nextToken = res.NextContinuationToken;
+        if (res.IsTruncated && res.NextContinuationToken) {
+          nextToken = res.NextContinuationToken;
+        }
       }
+    } catch (err) {
+      configError =
+        err instanceof Error ? err.message : "Cloudflare R2 is not configured yet.";
     }
-  } catch (err) {
-    configError =
-      err instanceof Error ? err.message : "Cloudflare R2 is not configured yet.";
   }
+
+  const baseGalleryHref = isPrivateView ? "/gallery?view=private" : "/gallery";
+  const nextPageHref = isPrivateView
+    ? `/gallery?view=private&token=${encodeURIComponent(nextToken || "")}`
+    : `/gallery?token=${encodeURIComponent(nextToken || "")}`;
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
@@ -62,13 +79,15 @@ async function R2GalleryContent({
           <div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 px-4 sm:flex-row sm:items-end sm:px-6 lg:px-8">
             <div>
               <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#C81E2B]">
-                Live Feed
+                {isPrivateView ? "Private Collection" : "Live Feed"}
               </p>
               <h1 className="font-editorial mt-2 text-4xl font-semibold text-[#132247] sm:text-5xl">
-                Public Photo Gallery
+                {isPrivateView ? "Private Photo Gallery" : "Public Photo Gallery"}
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-                Recently uploaded studio photographs, newest first.
+                {isPrivateView
+                  ? "Protected studio photographs visible only to authorized viewers."
+                  : "Recently uploaded studio photographs, newest first."}
               </p>
               <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#132247] to-[#C81E2B] px-4 py-1.5 text-xs font-semibold text-white shadow-xs">
                 <span>✨ Happy New Year 2026!</span>
@@ -78,18 +97,48 @@ async function R2GalleryContent({
                 </span>
               </p>
             </div>
-            <Link
-              href="/galleries"
-              className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#132247] transition hover:border-[#132247]"
-            >
-              <Images className="h-3.5 w-3.5 text-[#C81E2B]" />
-              Browse School Albums
-            </Link>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <div className="inline-flex rounded-full border border-slate-200 bg-white p-1">
+                <Link
+                  href="/gallery"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                    !isPrivateView
+                      ? "bg-[#132247] text-white"
+                      : "text-slate-600 hover:text-[#132247]"
+                  }`}
+                >
+                  <Globe className="h-3.5 w-3.5" />
+                  Public Photos
+                </Link>
+                <Link
+                  href="/gallery?view=private"
+                  className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                    isPrivateView
+                      ? "bg-[#132247] text-white"
+                      : "text-slate-600 hover:text-[#132247]"
+                  }`}
+                >
+                  <Lock className="h-3.5 w-3.5" />
+                  Private Photos
+                </Link>
+              </div>
+
+              <Link
+                href="/galleries"
+                className="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#132247] transition hover:border-[#132247]"
+              >
+                <Images className="h-3.5 w-3.5 text-[#C81E2B]" />
+                Browse School Albums
+              </Link>
+            </div>
           </div>
         </section>
 
         <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-          {configError ? (
+          {isPrivateView && !hasPrivateAccess ? (
+            <PrivateGalleryGate />
+          ) : configError ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-12 text-center">
               <p className="font-editorial text-2xl font-semibold text-[#132247]">
                 Gallery Storage Setup Pending
@@ -99,7 +148,7 @@ async function R2GalleryContent({
           ) : images.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 bg-slate-50 p-12 text-center">
               <p className="font-editorial text-2xl font-semibold text-[#132247]">
-                No photos uploaded yet
+                {isPrivateView ? "No private photos uploaded yet" : "No photos uploaded yet"}
               </p>
               <p className="mt-2 text-sm text-slate-600">
                 Upload images from the Admin Dashboard → R2 Gallery Upload tab to see them here.
@@ -130,7 +179,7 @@ async function R2GalleryContent({
                 <div className="mt-10 flex items-center justify-center gap-4">
                   {token && (
                     <Link
-                      href="/gallery"
+                      href={baseGalleryHref}
                       className="rounded-full border border-slate-200 px-6 py-2.5 text-sm font-semibold text-[#132247] transition hover:border-[#132247]"
                     >
                       First page
@@ -138,7 +187,7 @@ async function R2GalleryContent({
                   )}
                   {nextToken && (
                     <Link
-                      href={`/gallery?token=${encodeURIComponent(nextToken)}`}
+                      href={nextPageHref}
                       className="inline-flex items-center gap-2 rounded-full bg-[#132247] px-6 py-2.5 text-sm font-semibold text-white transition hover:bg-[#1e3368]"
                     >
                       Next page
@@ -161,7 +210,7 @@ async function R2GalleryContent({
 export default function R2GalleryPage({
   searchParams,
 }: {
-  searchParams: Promise<{ token?: string }>;
+  searchParams: Promise<{ token?: string; view?: string }>;
 }) {
   return (
     <Suspense

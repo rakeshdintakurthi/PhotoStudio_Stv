@@ -12,10 +12,12 @@ function getSecret(): string {
 
 export function getAdminCredentials() {
   ensureRuntimeEnv();
-  return {
-    email: process.env.ADMIN_EMAIL || "admin@atelierlumiere.studio",
-    password: process.env.ADMIN_PASSWORD || "StudioAdmin2026!",
-  };
+  const email = process.env.ADMIN_EMAIL;
+  const password = process.env.ADMIN_PASSWORD;
+  if (!email || !password) {
+    throw new Error("ADMIN_EMAIL and ADMIN_PASSWORD must be configured");
+  }
+  return { email, password };
 }
 
 export function hashPassword(password: string): string {
@@ -104,4 +106,28 @@ export async function isAlbumUnlocked(eventId: number): Promise<boolean> {
   const token = cookieStore.get(`${ALBUM_COOKIE_PREFIX}${eventId}`)?.value;
   const payload = verifyToken<{ eventId: number }>(token);
   return payload?.eventId === eventId;
+}
+
+const PRIVATE_GALLERY_COOKIE = "studio_private_gallery";
+
+export async function setPrivateGalleryUnlocked() {
+  const token = signToken({
+    scope: "private_gallery",
+    exp: Date.now() + 24 * 60 * 60 * 1000,
+  });
+  const cookieStore = await cookies();
+  cookieStore.set(PRIVATE_GALLERY_COOKIE, token, {
+    httpOnly: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 24 * 60 * 60,
+    secure: process.env.FORCE_HTTPS_COOKIE === "true",
+  });
+}
+
+export async function isPrivateGalleryUnlocked(): Promise<boolean> {
+  const cookieStore = await cookies();
+  const token = cookieStore.get(PRIVATE_GALLERY_COOKIE)?.value;
+  const payload = verifyToken<{ scope: string }>(token);
+  return payload?.scope === "private_gallery";
 }
