@@ -3,12 +3,14 @@ import path from "node:path";
 import crypto from "node:crypto";
 import sharp from "sharp";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { ensureRuntimeEnv } from "./runtime-env";
 
 const BUCKET = "photos";
 
 let supabaseAdmin: SupabaseClient | null = null;
 
 function getSupabaseAdmin(): SupabaseClient {
+  ensureRuntimeEnv();
   if (supabaseAdmin) return supabaseAdmin;
   const url = process.env.SUPABASE_URL;
   const secretKey = process.env.SUPABASE_SECRET_KEY;

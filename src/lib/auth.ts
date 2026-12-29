@@ -1,14 +1,17 @@
 import crypto from "node:crypto";
 import { cookies } from "next/headers";
+import { ensureRuntimeEnv } from "./runtime-env";
 
 const ADMIN_COOKIE = "studio_admin_session";
 const ALBUM_COOKIE_PREFIX = "studio_album_";
 
 function getSecret(): string {
+  ensureRuntimeEnv();
   return process.env.AUTH_SECRET || "atelier-lumiere-dev-secret-change-in-production";
 }
 
 export function getAdminCredentials() {
+  ensureRuntimeEnv();
   return {
     email: process.env.ADMIN_EMAIL || "admin@atelierlumiere.studio",
     password: process.env.ADMIN_PASSWORD || "StudioAdmin2026!",

@@ -1,4 +1,5 @@
 import postgres from "postgres";
+import { ensureRuntimeEnv } from "./runtime-env";
 
 export interface StudioSettings {
   id: number;
@@ -64,6 +65,7 @@ export interface Photo {
 }
 
 async function query(text: string, params: unknown[]) {
+  ensureRuntimeEnv();
   const url = process.env.DATABASE_URL;
   if (!url) throw new Error("DATABASE_URL is not set");
 
