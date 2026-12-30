@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
-import { ArrowRight, Globe, Images, Lock } from "lucide-react";
+import { ArrowRight, Download, Globe, Images, Lock } from "lucide-react";
 import { getStudioSettings } from "@/lib/db";
 import { getR2Client, getR2Config } from "@/lib/r2";
 import { isPrivateGalleryUnlocked } from "@/lib/auth";
@@ -10,6 +10,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
 import { PrivateGalleryGate } from "@/components/PrivateGalleryGate";
+import { PageViewTracker } from "@/components/PageViewTracker";
 
 async function R2GalleryContent({
   searchParams,
@@ -72,6 +73,7 @@ async function R2GalleryContent({
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
+      <PageViewTracker />
       <Navbar settings={settings} />
 
       <main className="flex-1">
@@ -158,20 +160,26 @@ async function R2GalleryContent({
             <>
               <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
                 {images.map((img) => (
-                  <a
+                  <div
                     key={img.key}
-                    href={img.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="group overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+                    className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
                   >
-                    <img
-                      src={img.url}
-                      alt={img.key}
-                      loading="lazy"
-                      className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                  </a>
+                    <a href={img.url} target="_blank" rel="noreferrer" className="block">
+                      <img
+                        src={img.url}
+                        alt={img.key}
+                        loading="lazy"
+                        className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                    </a>
+                    <a
+                      href={`/api/r2-photos/download?key=${encodeURIComponent(img.key)}`}
+                      className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#132247]/90 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#132247]"
+                    >
+                      <Download className="h-3 w-3" />
+                      Download
+                    </a>
+                  </div>
                 ))}
               </div>
 

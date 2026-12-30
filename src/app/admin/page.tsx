@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { getDb, getStudioSettings, toPlain, type School } from "@/lib/db";
+import { getAnalyticsSummary } from "@/lib/analytics";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { AdminDashboardClient, type AdminEventRow } from "@/components/AdminDashboardClient";
 
@@ -46,11 +47,14 @@ async function AdminDashboardContent() {
       .all()) as unknown as AdminEventRow[]
   );
 
+  const analytics = await getAnalyticsSummary();
+
   return (
     <AdminDashboardClient
       initialSettings={settings}
       initialSchools={schools}
       initialEvents={events}
+      initialAnalytics={analytics}
     />
   );
 }

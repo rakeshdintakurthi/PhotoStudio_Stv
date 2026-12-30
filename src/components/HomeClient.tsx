@@ -18,6 +18,7 @@ import {
 import type { EventAlbum, StudioSettings } from "@/lib/db";
 import { useLanguage } from "@/components/LanguageProvider";
 import { OpeningIntro } from "@/components/OpeningIntro";
+import { PageViewTracker } from "@/components/PageViewTracker";
 
 const SERVICE_ICONS = [Camera, Award, Music, GraduationCap, Users, Sparkles];
 
@@ -59,6 +60,7 @@ export function HomeClient({
 
   return (
     <main className="flex-1">
+      <PageViewTracker />
       <OpeningIntro logoUrl={settings.logo_url} studioName={settings.studio_name} />
 
       {/* HERO SECTION */}

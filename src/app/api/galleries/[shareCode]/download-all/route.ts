@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, getStudioSettings } from "@/lib/db";
 import { isAdminAuthenticated, isAlbumUnlocked } from "@/lib/auth";
 import { applyWatermark, fetchImageBuffer } from "@/lib/storage";
+import { incrementMetric } from "@/lib/analytics";
 
 export async function GET(
   _req: NextRequest,
@@ -63,6 +64,9 @@ export async function GET(
   }
 
   const zipBuffer = await zip.generateAsync({ type: "uint8array" });
+  if (photos.length > 0) {
+    await incrementMetric("image_downloads", photos.length);
+  }
 
   return new NextResponse(Buffer.from(zipBuffer), {
     headers: {

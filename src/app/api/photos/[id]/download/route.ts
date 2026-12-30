@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getDb, getStudioSettings } from "@/lib/db";
 import { isAdminAuthenticated, isAlbumUnlocked } from "@/lib/auth";
 import { applyWatermark, fetchImageBuffer } from "@/lib/storage";
+import { incrementMetric } from "@/lib/analytics";
 
 export async function GET(_req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -53,6 +54,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const downloadName = row.original_name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  await incrementMetric("image_downloads", 1);
 
   return new NextResponse(new Uint8Array(fileBuffer), {
     headers: {

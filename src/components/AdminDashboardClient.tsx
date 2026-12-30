@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import type { Photo, School, StudioSettings } from "@/lib/db";
 import { ImageUploader } from "@/components/ImageUploader";
+import { EventDatePicker } from "@/components/EventDatePicker";
 
 export interface AdminEventRow {
   id: number;
@@ -66,10 +67,12 @@ export function AdminDashboardClient({
   initialSettings,
   initialSchools,
   initialEvents,
+  initialAnalytics,
 }: {
   initialSettings: StudioSettings;
   initialSchools: School[];
   initialEvents: AdminEventRow[];
+  initialAnalytics: { pageViews: number; imageDownloads: number };
 }) {
   const router = useRouter();
   const [tab, setTab] = useState<TabKey>("overview");
@@ -573,12 +576,14 @@ export function AdminDashboardClient({
               </p>
             </div>
 
-            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
               {[
                 { label: "Total Schools", value: schools.length, icon: Building2 },
                 { label: "Event Galleries", value: events.length, icon: Calendar },
                 { label: "Uploaded Photos", value: totalPhotos, icon: Images },
+                { label: "Website Viewers", value: initialAnalytics.pageViews, icon: Eye },
                 { label: "Gallery Views", value: totalViews, icon: Eye },
+                { label: "Image Downloads", value: initialAnalytics.imageDownloads, icon: Download },
               ].map((stat) => {
                 const Icon = stat.icon;
                 return (
@@ -879,16 +884,14 @@ export function AdminDashboardClient({
                   </div>
 
                   <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                    <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
                       Event Date *
                     </label>
-                    <input
-                      type="text"
-                      required
+                    <EventDatePicker
                       value={eventForm.event_date}
-                      onChange={(e) => setEventForm({ ...eventForm, event_date: e.target.value })}
-                      placeholder="e.g., December 2026"
-                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                      onChange={(nextValue) =>
+                        setEventForm({ ...eventForm, event_date: nextValue })
+                      }
                     />
                   </div>
 
