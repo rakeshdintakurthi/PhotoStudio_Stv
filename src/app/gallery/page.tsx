@@ -5,6 +5,7 @@ import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { ArrowRight, Globe, Images, Lock } from "lucide-react";
 import { getStudioSettings } from "@/lib/db";
 import { getR2Client, getR2Config } from "@/lib/r2";
+import { getR2PhotoMetaMap } from "@/lib/r2-meta";
 import { isPrivateGalleryUnlocked } from "@/lib/auth";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
@@ -25,7 +26,7 @@ async function R2GalleryContent({
 
   const hasPrivateAccess = isPrivateView ? await isPrivateGalleryUnlocked() : true;
 
-  let images: { key: string; url: string }[] = [];
+  let images: { key: string; url: string; eventName?: string; eventDate?: string }[] = [];
   let nextToken: string | undefined;
   let configError = "";
 
@@ -45,7 +46,7 @@ async function R2GalleryContent({
           })
         );
 
-        images = (res.Contents ?? [])
+        const rawItems = (res.Contents ?? [])
           .filter(
             (obj) =>
               Boolean(obj.Key) &&
@@ -56,6 +57,13 @@ async function R2GalleryContent({
             key: obj.Key!,
             url: `${publicUrl}/${obj.Key}`,
           }));
+
+        const metaMap = await getR2PhotoMetaMap(rawItems.map((item) => item.key));
+        images = rawItems.map((item) => ({
+          ...item,
+          eventName: metaMap[item.key]?.eventName || "",
+          eventDate: metaMap[item.key]?.eventDate || "",
+        }));
 
         if (res.IsTruncated && res.NextContinuationToken) {
           nextToken = res.NextContinuationToken;

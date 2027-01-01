@@ -852,24 +852,6 @@ export function AdminDashboardClient({
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
-                      School *
-                    </label>
-                    <select
-                      required
-                      value={eventForm.school_id}
-                      onChange={(e) => setEventForm({ ...eventForm, school_id: e.target.value })}
-                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
-                    >
-                      {schools.map((s) => (
-                        <option key={s.id} value={String(s.id)}>
-                          {s.name}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div>
-                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
                       Event Name *
                     </label>
                     <input
@@ -930,12 +912,32 @@ export function AdminDashboardClient({
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
                       Cover Image
                     </label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
-                      className="mt-1.5 w-full text-xs text-[#57514A]"
-                    />
+                    <label className="mt-1.5 flex cursor-pointer items-center justify-between gap-2 rounded-xl border border-dashed border-[#C9A45C] bg-[#FAF8F5] px-3.5 py-2.5 text-xs transition hover:border-[#B8924A] hover:bg-[#F1ECE3]/50">
+                      <span className="inline-flex items-center gap-2 truncate font-medium text-[#121110]">
+                        <ImageIcon className="h-4 w-4 shrink-0 text-[#B8924A]" />
+                        <span className="truncate">
+                          {coverFile ? coverFile.name : "Choose Cover Image"}
+                        </span>
+                      </span>
+                      {coverFile && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            setCoverFile(null);
+                          }}
+                          className="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold text-red-600 hover:bg-red-50"
+                        >
+                          Remove
+                        </button>
+                      )}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        onChange={(e) => setCoverFile(e.target.files?.[0] || null)}
+                        className="hidden"
+                      />
+                    </label>
                   </div>
 
                   <div className="sm:col-span-2 lg:col-span-3">

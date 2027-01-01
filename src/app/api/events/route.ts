@@ -78,7 +78,7 @@ export async function POST(req: NextRequest) {
   const db = getDb();
   const body = await req.json();
 
-  const schoolId = Number(body.school_id);
+  let schoolId = Number(body.school_id) || 0;
   const title = String(body.title || "").trim();
   const eventDate = String(body.event_date || "").trim();
   const academicYear = String(body.academic_year || "2026-27").trim();
@@ -96,18 +96,30 @@ export async function POST(req: NextRequest) {
   const password = String(body.password || "").trim();
   const expiresAt = String(body.expires_at || "").trim() || null;
 
-  if (!schoolId || !title || !eventDate) {
+  if (!title || !eventDate) {
     return NextResponse.json(
-      { error: "School, event title, and event date are required." },
+      { error: "Event title and event date are required." },
       { status: 400 }
     );
   }
 
-  const school = (await db.prepare("SELECT name FROM schools WHERE id = ?").get(schoolId)) as
-    | { name: string }
-    | undefined;
+  let school = schoolId
+    ? ((await db.prepare("SELECT id, name FROM schools WHERE id = ?").get(schoolId)) as
+        | { id: number; name: string }
+        | undefined)
+    : undefined;
+
   if (!school) {
-    return NextResponse.json({ error: "Selected school not found." }, { status: 404 });
+    school = (await db.prepare("SELECT id, name FROM schools ORDER BY id ASC LIMIT 1").get()) as
+      | { id: number; name: string }
+      | undefined;
+    if (!school) {
+      const inserted = (await db
+        .prepare("INSERT INTO schools (name, slug) VALUES (?, ?) RETURNING id, name")
+        .get("STV — Student TV", "stv-student-tv")) as { id: number; name: string };
+      school = inserted;
+    }
+    schoolId = school.id;
   }
 
   let coverImageUrl: string | null = null;

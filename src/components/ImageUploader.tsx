@@ -61,6 +61,8 @@ export function ImageUploader({
   const [activeTab, setActiveTab] = useState<ViewTab>(manageOnly ? "manage" : "upload");
   const [visibility, setVisibility] = useState<VisibilityMode>("public");
   const [privatePassword, setPrivatePassword] = useState("");
+  const [eventName, setEventName] = useState("");
+  const [eventDate, setEventDate] = useState("");
   const [stagedItems, setStagedItems] = useState<StagedItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -269,7 +271,7 @@ export function ImageUploader({
             throw new Error(errData.error || `Upload failed (${signRes.status})`);
           }
 
-          const { url } = (await signRes.json()) as { url: string; key: string };
+          const { url, key } = (await signRes.json()) as { url: string; key: string };
 
           const putRes = await fetch(url, {
             method: "PUT",
@@ -279,6 +281,19 @@ export function ImageUploader({
 
           if (!putRes.ok) {
             throw new Error(`Upload failed (${putRes.status})`);
+          }
+
+          if (eventName.trim() || eventDate.trim()) {
+            await fetch("/api/r2-photos/meta", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                key,
+                eventName: eventName.trim(),
+                eventDate: eventDate.trim(),
+                visibility: targetVisibility,
+              }),
+            }).catch(() => {});
           }
 
           uploadedOk++;
@@ -429,6 +444,34 @@ export function ImageUploader({
                 />
               </div>
             )}
+
+            <div className="mt-3 grid gap-3 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] p-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-xs font-semibold text-[#121110]">
+                  Event Name (for visitor search)
+                </label>
+                <input
+                  type="text"
+                  value={eventName}
+                  disabled={uploading}
+                  onChange={(e) => setEventName(e.target.value)}
+                  placeholder="e.g., Annual Day 2027"
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-sm text-[#121110] outline-none focus:border-[#B8924A] disabled:opacity-50"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#121110]">
+                  Event Date (for date / month filter)
+                </label>
+                <input
+                  type="date"
+                  value={eventDate}
+                  disabled={uploading}
+                  onChange={(e) => setEventDate(e.target.value)}
+                  className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-sm text-[#121110] outline-none focus:border-[#B8924A] disabled:opacity-50"
+                />
+              </div>
+            </div>
           </div>
 
           {/* Step 2: Select Files or Folder */}

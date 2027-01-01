@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { DeleteObjectCommand, DeleteObjectsCommand, ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { isAdminAuthenticated } from "@/lib/auth";
 import { getR2Client, getR2Config } from "@/lib/r2";
+import { deleteR2PhotoMeta } from "@/lib/r2-meta";
 
 export async function GET(req: NextRequest) {
   const authed = await isAdminAuthenticated();
@@ -85,6 +86,7 @@ export async function DELETE(req: NextRequest) {
         })
       );
     }
+    await deleteR2PhotoMeta(keys);
     return NextResponse.json({ ok: true, deleted: keys.length });
   } catch (err) {
     console.error("R2 delete error:", err);
