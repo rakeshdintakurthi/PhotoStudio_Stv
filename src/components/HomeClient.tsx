@@ -421,8 +421,12 @@ export function HomeClient({
             <div className="lg:col-span-7">
               <div className="h-full min-h-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
                 <iframe
-                  title="Studio Location Map"
-                  src={settings.maps_embed_url}
+                  title="Studio Location Map - Vijayawada & Guntur"
+                  src={
+                    settings.maps_embed_url && !settings.maps_embed_url.includes("mappls.com")
+                      ? settings.maps_embed_url
+                      : "https://www.google.com/maps?q=Vijayawada+Guntur+Andhra+Pradesh&z=11&output=embed"
+                  }
                   className="h-full min-h-[364px] w-full rounded-xl border-0"
                   loading="lazy"
                   referrerPolicy="no-referrer-when-downgrade"
