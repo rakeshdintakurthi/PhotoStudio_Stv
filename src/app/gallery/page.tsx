@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import Link from "next/link";
 import { ListObjectsV2Command } from "@aws-sdk/client-s3";
-import { ArrowRight, Download, Globe, Images, Lock } from "lucide-react";
+import { ArrowRight, Globe, Images, Lock } from "lucide-react";
 import { getStudioSettings } from "@/lib/db";
 import { getR2Client, getR2Config } from "@/lib/r2";
 import { isPrivateGalleryUnlocked } from "@/lib/auth";
@@ -11,6 +11,7 @@ import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
 import { PrivateGalleryGate } from "@/components/PrivateGalleryGate";
 import { PageViewTracker } from "@/components/PageViewTracker";
+import { R2GalleryGrid } from "@/components/R2GalleryGrid";
 
 async function R2GalleryContent({
   searchParams,
@@ -158,30 +159,7 @@ async function R2GalleryContent({
             </div>
           ) : (
             <>
-              <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4">
-                {images.map((img) => (
-                  <div
-                    key={img.key}
-                    className="group relative overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
-                  >
-                    <a href={img.url} target="_blank" rel="noreferrer" className="block">
-                      <img
-                        src={img.url}
-                        alt={img.key}
-                        loading="lazy"
-                        className="aspect-[4/3] w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                    </a>
-                    <a
-                      href={`/api/r2-photos/download?key=${encodeURIComponent(img.key)}`}
-                      className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 rounded-full bg-[#132247]/90 px-3 py-1.5 text-[11px] font-semibold text-white shadow-sm transition hover:bg-[#132247]"
-                    >
-                      <Download className="h-3 w-3" />
-                      Download
-                    </a>
-                  </div>
-                ))}
-              </div>
+              <R2GalleryGrid images={images} />
 
               {(token || nextToken) && (
                 <div className="mt-10 flex items-center justify-center gap-4">
