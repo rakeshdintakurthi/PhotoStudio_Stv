@@ -512,9 +512,8 @@ export function AdminDashboardClient({
         <div className="mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 sm:px-6 lg:px-8">
           {[
             { key: "overview", label: "Overview", icon: LayoutDashboard },
-            { key: "schools", label: "Schools", icon: Building2 },
             { key: "events", label: "Events & Photos", icon: Images },
-            { key: "r2-gallery", label: "R2 Gallery Upload", icon: Upload },
+            { key: "r2-gallery", label: "Photo Gallery Upload", icon: Upload },
             { key: "settings", label: "Studio Branding", icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
@@ -1140,6 +1139,11 @@ export function AdminDashboardClient({
                   </div>
                 </div>
               ))}
+            </div>
+
+            {/* Uploaded Gallery Photos (Public & Private) */}
+            <div className="mt-8">
+              <ImageUploader manageOnly />
             </div>
 
             {/* PHOTO MANAGER MODAL / DRAWER */}

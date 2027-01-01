@@ -19,6 +19,7 @@ import type { EventAlbum, StudioSettings } from "@/lib/db";
 import { useLanguage } from "@/components/LanguageProvider";
 import { OpeningIntro } from "@/components/OpeningIntro";
 import { PageViewTracker } from "@/components/PageViewTracker";
+import { NewYearPopup } from "@/components/NewYearPopup";
 
 const SERVICE_ICONS = [Camera, Award, Music, GraduationCap, Users, Sparkles];
 
@@ -62,6 +63,7 @@ export function HomeClient({
     <main className="flex-1">
       <PageViewTracker />
       <OpeningIntro logoUrl={settings.logo_url} studioName={settings.studio_name} />
+      <NewYearPopup />
 
       {/* HERO SECTION */}
       <section className="relative overflow-hidden bg-[#0B1328] text-white">
@@ -132,8 +134,8 @@ export function HomeClient({
             <div className="relative">
               <div className="overflow-hidden rounded-2xl shadow-xl">
                 <img
-                  src="/samples/about-studio.jpg"
-                  alt="Students and teachers captured by STV Studio"
+                  src="/samples/stv-nri-guntur.jpg"
+                  alt="Students and faculty captured by STV Studio at NRI Junior College, Guntur"
                   className="aspect-[4/3] w-full object-cover"
                 />
               </div>
@@ -264,6 +266,10 @@ export function HomeClient({
                   src={album.cover_image_url || "/samples/hero-studio.jpg"}
                   alt={album.title}
                   loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = "/samples/hero-studio.jpg";
+                  }}
                   className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-105"
                 />
               </div>
@@ -285,6 +291,71 @@ export function HomeClient({
               </div>
             </Link>
           ))}
+        </div>
+
+        {/* Real Campus & Event Coverage Showcase */}
+        <div className="mt-16 border-t border-slate-200 pt-12">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#C81E2B]">
+                Trusted By Colleges &amp; Schools
+              </p>
+              <h3 className="font-editorial mt-1.5 text-2xl font-semibold text-[#132247] sm:text-3xl">
+                Recent Campus &amp; Event Coverage
+              </h3>
+            </div>
+            <Link
+              href="/gallery"
+              className="text-xs font-semibold uppercase tracking-wider text-[#C81E2B] hover:underline"
+            >
+              Open Photo Gallery →
+            </Link>
+          </div>
+
+          <div className="mt-7 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            {[
+              {
+                src: "/samples/stv-nri-guntur.jpg",
+                title: "NRI Junior College, Guntur",
+                sub: "Fest Celebrations & Stage Coverage",
+              },
+              {
+                src: "/samples/stv-slg-farewell-2.jpg",
+                title: "SLG Coaching Centre",
+                sub: "Farewell Day Celebrations",
+              },
+              {
+                src: "/samples/stv-asn-college-1.jpg",
+                title: "ASN Degree College, Tenali",
+                sub: "Life Skills & World Food Day",
+              },
+              {
+                src: "/samples/stv-asn-college-2.jpg",
+                title: "ASN Degree College, Tenali",
+                sub: "Student Interviews & Awards",
+              },
+            ].map((item) => (
+              <div
+                key={item.src}
+                className="group overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs transition hover:-translate-y-0.5 hover:shadow-md"
+              >
+                <div className="aspect-[16/10] overflow-hidden bg-slate-100">
+                  <img
+                    src={item.src}
+                    alt={item.title}
+                    loading="lazy"
+                    className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                  />
+                </div>
+                <div className="p-4">
+                  <p className="font-editorial text-base font-semibold text-[#132247]">
+                    {item.title}
+                  </p>
+                  <p className="mt-0.5 text-xs text-slate-500">{item.sub}</p>
+                </div>
+              </div>
+            ))}
+          </div>
         </div>
       </section>
 
@@ -419,18 +490,63 @@ export function HomeClient({
             </div>
 
             <div className="lg:col-span-7">
-              <div className="h-full min-h-[380px] overflow-hidden rounded-2xl border border-slate-200 bg-white p-2 shadow-xs">
-                <iframe
-                  title="Studio Location Map - Vijayawada & Guntur"
-                  src={
-                    settings.maps_embed_url && !settings.maps_embed_url.includes("mappls.com")
-                      ? settings.maps_embed_url
-                      : "https://www.google.com/maps?q=Vijayawada+Guntur+Andhra+Pradesh&z=11&output=embed"
-                  }
-                  className="h-full min-h-[364px] w-full rounded-xl border-0"
-                  loading="lazy"
-                  referrerPolicy="no-referrer-when-downgrade"
-                />
+              <div className="flex h-full flex-col justify-between overflow-hidden rounded-2xl border border-slate-200 bg-[#0F1A36] p-6 text-white shadow-sm sm:p-8">
+                <div>
+                  <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.2em] text-[#E2B76B]">
+                    <MapPin className="h-3.5 w-3.5" />
+                    Vijayawada • Guntur • AP &amp; Telangana
+                  </div>
+                  <h3 className="font-editorial mt-4 text-2xl font-semibold leading-snug text-white sm:text-3xl">
+                    Complete School &amp; Institutional Event Coverage
+                  </h3>
+                  <p className="mt-2.5 text-sm leading-relaxed text-slate-300">
+                    Serving schools, colleges, and cultural stages across Vijayawada, Guntur, and
+                    surrounding districts with same-week private gallery delivery.
+                  </p>
+
+                  <div className="mt-6 grid gap-3 sm:grid-cols-3">
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E2B76B]">
+                        Private Links
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        Shareable school albums with optional passcode protection.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E2B76B]">
+                        Fast Delivery
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        High-resolution mobile downloads &amp; bulk ZIP archives.
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs font-bold uppercase tracking-wider text-[#E2B76B]">
+                        Full Coverage
+                      </p>
+                      <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                        Annual days, graduations, cultural fests &amp; group portraits.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/15 pt-5">
+                  <div className="flex flex-wrap gap-2 text-xs text-slate-200">
+                    <span className="rounded-full bg-white/10 px-3 py-1">Vijayawada</span>
+                    <span className="rounded-full bg-white/10 px-3 py-1">Guntur</span>
+                    <span className="rounded-full bg-white/10 px-3 py-1">Andhra Pradesh</span>
+                    <span className="rounded-full bg-white/10 px-3 py-1">Telangana</span>
+                  </div>
+                  <Link
+                    href="/galleries"
+                    className="inline-flex items-center gap-2 rounded-full bg-[#C81E2B] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-white transition hover:bg-[#AE1723]"
+                  >
+                    Explore Galleries
+                    <ArrowRight className="h-3.5 w-3.5" />
+                  </Link>
+                </div>
               </div>
             </div>
           </div>

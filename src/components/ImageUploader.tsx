@@ -28,6 +28,7 @@ const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 const UPLOAD_CONCURRENCY = 4;
 
 type VisibilityMode = "public" | "private";
+type ViewTab = "upload" | "manage";
 
 interface StagedItem {
   file: File;
@@ -47,10 +48,17 @@ function resolveMimeType(file: File): string {
   return EXT_TO_MIME[ext] ?? "";
 }
 
-export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
+export function ImageUploader({
+  onUploaded,
+  manageOnly = false,
+}: {
+  onUploaded?: () => void;
+  manageOnly?: boolean;
+}) {
   const bulkInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
 
+  const [activeTab, setActiveTab] = useState<ViewTab>(manageOnly ? "manage" : "upload");
   const [visibility, setVisibility] = useState<VisibilityMode>("public");
   const [privatePassword, setPrivatePassword] = useState("");
   const [stagedItems, setStagedItems] = useState<StagedItem[]>([]);
@@ -68,6 +76,13 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
   const [deletingKey, setDeletingKey] = useState<string | null>(null);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
   const [bulkDeleting, setBulkDeleting] = useState(false);
+
+  useEffect(() => {
+    if (folderInputRef.current) {
+      folderInputRef.current.setAttribute("webkitdirectory", "");
+      folderInputRef.current.setAttribute("directory", "");
+    }
+  }, [activeTab]);
 
   const loadR2Images = useCallback(async (vis: VisibilityMode) => {
     setLoadingR2(true);
@@ -137,13 +152,6 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
     });
   }
 
-  useEffect(() => {
-    if (folderInputRef.current) {
-      folderInputRef.current.setAttribute("webkitdirectory", "");
-      folderInputRef.current.setAttribute("directory", "");
-    }
-  }, []);
-
   function handleFileSelect(fileList: FileList | null, fromFolder = false) {
     if (!fileList || fileList.length === 0 || uploading) return;
     const files = Array.from(fileList);
@@ -162,7 +170,7 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
         } else {
           initialFailures.push({
             name: displayName,
-            reason: "Unsupported format. Only JPEG, PNG, WebP, and GIF are allowed.",
+            reason: "Only JPEG, PNG, WebP, and GIF images are supported.",
           });
         }
         continue;
@@ -171,7 +179,7 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
       if (file.size > MAX_FILE_BYTES) {
         initialFailures.push({
           name: displayName,
-          reason: "File exceeds the 10 MB limit.",
+          reason: "File is larger than 10 MB.",
         });
         continue;
       }
@@ -258,7 +266,7 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
 
           if (!signRes.ok) {
             const errData = (await signRes.json().catch(() => ({}))) as { error?: string };
-            throw new Error(errData.error || `Failed to sign upload (${signRes.status})`);
+            throw new Error(errData.error || `Upload failed (${signRes.status})`);
           }
 
           const { url } = (await signRes.json()) as { url: string; key: string };
@@ -270,7 +278,7 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
           });
 
           if (!putRes.ok) {
-            throw new Error(`R2 upload failed (${putRes.status})`);
+            throw new Error(`Upload failed (${putRes.status})`);
           }
 
           uploadedOk++;
@@ -304,415 +312,424 @@ export function ImageUploader({ onUploaded }: { onUploaded?: () => void }) {
 
   return (
     <div className="rounded-2xl border border-[#E5DEC9] bg-white p-6 shadow-xs sm:p-8">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+      {/* Top Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#F1ECE3] pb-5">
         <div>
-          <h2 className="font-editorial text-2xl font-semibold text-[#121110] sm:text-3xl">
-            Gallery Uploader (Cloudflare R2)
+          <h2 className="font-editorial text-2xl font-semibold text-[#121110]">
+            {manageOnly ? "Uploaded Gallery Photos" : "Photo Gallery"}
           </h2>
           <p className="mt-1 text-sm text-[#6D675F]">
-            Select bulk images or a folder, choose Public or Private display, then click Upload.
+            {manageOnly
+              ? "View or delete photos uploaded to your Public and Private galleries."
+              : "Upload photos in 2 simple steps, or manage existing photos."}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() =>
-              document.getElementById("manage-r2-photos")?.scrollIntoView({ behavior: "smooth" })
-            }
-            className="inline-flex items-center gap-1.5 rounded-full border border-red-200 bg-red-50 px-4 py-2 text-xs font-semibold text-red-700 transition hover:bg-red-100"
-          >
-            <Trash2 className="h-3.5 w-3.5" />
-            Manage / Delete Photos ({r2Images.length})
-          </button>
-          <Link
-            href="/gallery"
-            target="_blank"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-4 py-2 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A]"
-          >
-            <ExternalLink className="h-3.5 w-3.5" />
-            View Public /gallery
-          </Link>
-          <Link
-            href="/gallery?view=private"
-            target="_blank"
-            className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-4 py-2 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A]"
-          >
-            <Lock className="h-3.5 w-3.5" />
-            View Private /gallery
-          </Link>
-        </div>
-      </div>
-
-      {/* Display Visibility Selector */}
-      <div className="mt-6 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] p-4">
-        <p className="text-xs font-semibold uppercase tracking-wider text-[#6D675F]">
-          Photo Display Option
-        </p>
-        <div className="mt-2.5 grid gap-3 sm:grid-cols-2">
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => setVisibility("public")}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
-              visibility === "public"
-                ? "border-[#B8924A] bg-white shadow-xs"
-                : "border-[#E5DEC9] bg-transparent hover:bg-white/60"
-            }`}
-          >
-            <Globe
-              className={`mt-0.5 h-4 w-4 shrink-0 ${
-                visibility === "public" ? "text-[#B8924A]" : "text-[#6D675F]"
-              }`}
-            />
-            <div>
-              <p className="text-sm font-semibold text-[#121110]">Public Photo Display</p>
-              <p className="mt-0.5 text-xs text-[#6D675F]">
-                Visible to all visitors on <code className="text-[11px]">/gallery</code>.
-              </p>
-            </div>
-          </button>
-
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => setVisibility("private")}
-            className={`flex items-start gap-3 rounded-xl border p-3.5 text-left transition ${
-              visibility === "private"
-                ? "border-[#B8924A] bg-white shadow-xs"
-                : "border-[#E5DEC9] bg-transparent hover:bg-white/60"
-            }`}
-          >
-            <Lock
-              className={`mt-0.5 h-4 w-4 shrink-0 ${
-                visibility === "private" ? "text-[#B8924A]" : "text-[#6D675F]"
-              }`}
-            />
-            <div>
-              <p className="text-sm font-semibold text-[#121110]">Private Photo Display</p>
-              <p className="mt-0.5 text-xs text-[#6D675F]">
-                Protected on <code className="text-[11px]">/gallery?view=private</code> (Admin /
-                Passcode only).
-              </p>
-            </div>
-          </button>
-        </div>
-
-        {visibility === "private" && (
-          <div className="mt-4 border-t border-[#E5DEC9] pt-4">
-            <label className="flex items-center gap-1.5 text-xs font-semibold text-[#121110]">
-              <KeyRound className="h-3.5 w-3.5 text-[#B8924A]" />
-              Create Password for Private Photos
-            </label>
-            <input
-              type="password"
-              value={privatePassword}
-              disabled={uploading}
-              onChange={(e) => setPrivatePassword(e.target.value)}
-              placeholder="Set a password for visitors (min 4 chars, or leave blank to keep current)"
-              className="mt-2 w-full rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-sm text-[#121110] outline-none focus:border-[#B8924A] disabled:opacity-50"
-            />
-            <p className="mt-1 text-[11px] text-[#6D675F]">
-              Visitors will enter this password on <code>/gallery?view=private</code> to view
-              private photos.
-            </p>
-          </div>
-        )}
-      </div>
-
-      {/* Bulk + Folder Selection Dropzone */}
-      <div
-        onDragOver={(e) => {
-          e.preventDefault();
-          if (!uploading) setDragActive(true);
-        }}
-        onDragLeave={() => setDragActive(false)}
-        onDrop={(e) => {
-          e.preventDefault();
-          setDragActive(false);
-          if (!uploading) handleFileSelect(e.dataTransfer.files, false);
-        }}
-        className={`mt-5 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${
-          uploading
-            ? "border-[#E5DEC9] bg-[#FAF8F5] opacity-60"
-            : dragActive
-              ? "border-[#B8924A] bg-[#F1ECE3]/60"
-              : "border-[#C9A45C]/70 bg-[#FAF8F5] hover:border-[#B8924A] hover:bg-[#F1ECE3]/40"
-        }`}
-      >
-        <Upload className="h-8 w-8 text-[#B8924A]" />
-        <span className="mt-3 text-sm font-semibold text-[#121110]">
-          {uploading
-            ? `Uploading to ${visibility === "private" ? "Private" : "Public"} R2 Gallery...`
-            : "Step 1: Select Bulk Images or a Folder (or drag & drop here)"}
-        </span>
-        <span className="mt-1 text-xs text-[#6D675F]">
-          Supports large batches & folders • JPEG, PNG, WebP, or GIF • Max 10 MB per file
-        </span>
-
-        <input
-          ref={bulkInputRef}
-          type="file"
-          multiple
-          disabled={uploading}
-          accept="image/jpeg,image/png,image/webp,image/gif"
-          onChange={(e) => handleFileSelect(e.target.files, false)}
-          className="hidden"
-        />
-        <input
-          ref={folderInputRef}
-          type="file"
-          multiple
-          disabled={uploading}
-          onChange={(e) => handleFileSelect(e.target.files, true)}
-          className="hidden"
-        />
-
-        <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => bulkInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-full border border-[#121110] bg-white px-5 py-2.5 text-xs font-semibold text-[#121110] transition hover:bg-[#F1ECE3] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <Images className="h-4 w-4 text-[#B8924A]" />
-            Select Bulk Images
-          </button>
-
-          <button
-            type="button"
-            disabled={uploading}
-            onClick={() => folderInputRef.current?.click()}
-            className="inline-flex items-center gap-2 rounded-full border border-[#121110] bg-white px-5 py-2.5 text-xs font-semibold text-[#121110] transition hover:bg-[#F1ECE3] disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            <FolderUp className="h-4 w-4 text-[#B8924A]" />
-            Select Folder (Large Batch)
-          </button>
-        </div>
-      </div>
-
-      {/* Step 2: Staged Queue + Explicit Upload Button */}
-      {stagedItems.length > 0 && !uploading && (
-        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#C9A45C]/60 bg-[#FAF8F5] px-5 py-4">
-          <div>
-            <p className="text-sm font-semibold text-[#121110]">
-              {stagedItems.length} {stagedItems.length === 1 ? "image" : "images"} ready to upload
-            </p>
-            <p className="text-xs text-[#6D675F]">
-              Destination:{" "}
-              <strong>
-                {visibility === "private" ? "Private Photo Display" : "Public Photo Display"}
-              </strong>
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5">
+        {!manageOnly && (
+          <div className="inline-flex rounded-full border border-[#E5DEC9] bg-[#FAF8F5] p-1">
             <button
               type="button"
-              onClick={() => setStagedItems([])}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] bg-white px-4 py-2 text-xs font-semibold text-[#6D675F] transition hover:text-[#121110]"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              Clear
-            </button>
-            <button
-              type="button"
-              onClick={handleStartUpload}
-              className="inline-flex items-center gap-2 rounded-full bg-[#121110] px-6 py-2.5 text-xs font-semibold text-[#FAF8F5] transition hover:bg-[#272420]"
+              onClick={() => setActiveTab("upload")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                activeTab === "upload"
+                  ? "bg-[#121110] text-white"
+                  : "text-[#6D675F] hover:text-[#121110]"
+              }`}
             >
               <Upload className="h-3.5 w-3.5" />
-              Upload {stagedItems.length} {stagedItems.length === 1 ? "Photo" : "Photos"}
+              Upload Photos
             </button>
-          </div>
-        </div>
-      )}
-
-      {stagedItems.length === 0 && !uploading && (
-        <div className="mt-5 flex justify-end">
-          <button
-            type="button"
-            disabled
-            className="inline-flex cursor-not-allowed items-center gap-2 rounded-full bg-[#121110] px-6 py-2.5 text-xs font-semibold text-[#FAF8F5] opacity-40"
-          >
-            <Upload className="h-3.5 w-3.5" />
-            Upload Photos
-          </button>
-        </div>
-      )}
-
-      {progress && (
-        <div className="mt-5">
-          <div className="flex items-center justify-between text-xs font-medium text-[#121110]">
-            <span>
-              Progress: {progress.done} / {progress.total} images
-            </span>
-            <span>{pct}%</span>
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E5DEC9]">
-            <div
-              className="h-full bg-[#B8924A] transition-all duration-300"
-              style={{ width: `${pct}%` }}
-            />
-          </div>
-        </div>
-      )}
-
-      {successCount > 0 && !uploading && (
-        <div className="mt-5 flex items-center gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-          <span>
-            Successfully uploaded {successCount} {successCount === 1 ? "image" : "images"} to{" "}
-            <strong>{visibility === "private" ? "Private" : "Public"}</strong> Cloudflare R2
-            gallery. {passwordSavedMsg}
-          </span>
-        </div>
-      )}
-
-      {skippedNonImages > 0 && !uploading && (
-        <p className="mt-3 text-xs text-[#6D675F]">
-          Skipped {skippedNonImages} non-image {skippedNonImages === 1 ? "file" : "files"} found in
-          the selected folder.
-        </p>
-      )}
-
-      {failedFiles.length > 0 && (
-        <div className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4">
-          <div className="flex items-center gap-2 text-xs font-semibold text-red-800">
-            <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
-            <span>Failed Files ({failedFiles.length})</span>
-          </div>
-          <ul className="mt-2 max-h-48 space-y-1 overflow-y-auto text-xs text-red-700">
-            {failedFiles.map((f, idx) => (
-              <li key={`${f.name}-${idx}`}>
-                <strong>{f.name}:</strong> {f.reason}
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-
-      {/* Manage & Delete Uploaded R2 Photos */}
-      <div id="manage-r2-photos" className="mt-8 border-t border-[#E5DEC9] pt-6">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="font-editorial text-xl font-semibold text-[#121110]">
-              Manage Uploaded Photos
-            </h3>
-            <p className="text-xs text-[#6D675F]">
-              View or delete uploaded Public and Private R2 gallery images.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {r2Images.length > 0 && (
-              <>
-                <button
-                  type="button"
-                  onClick={() =>
-                    setSelectedKeys(
-                      selectedKeys.size === r2Images.length
-                        ? new Set()
-                        : new Set(r2Images.map((img) => img.key))
-                    )
-                  }
-                  className="rounded-full border border-[#E5DEC9] px-3 py-1.5 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A]"
-                >
-                  {selectedKeys.size === r2Images.length ? "Deselect All" : "Select All"}
-                </button>
-                {selectedKeys.size > 0 && (
-                  <button
-                    type="button"
-                    disabled={bulkDeleting}
-                    onClick={handleBulkDeleteR2}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" />
-                    {bulkDeleting ? "Deleting..." : `Delete Selected (${selectedKeys.size})`}
-                  </button>
-                )}
-              </>
-            )}
-            <div className="inline-flex rounded-full border border-[#E5DEC9] bg-[#FAF8F5] p-1">
-              <button
-                type="button"
-                onClick={() => setManageVisibility("public")}
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                  manageVisibility === "public"
-                    ? "bg-[#121110] text-white"
-                    : "text-[#6D675F] hover:text-[#121110]"
-                }`}
-              >
-                Public
-              </button>
-              <button
-                type="button"
-                onClick={() => setManageVisibility("private")}
-                className={`rounded-full px-3.5 py-1 text-xs font-semibold transition ${
-                  manageVisibility === "private"
-                    ? "bg-[#121110] text-white"
-                    : "text-[#6D675F] hover:text-[#121110]"
-                }`}
-              >
-                Private
-              </button>
-            </div>
             <button
               type="button"
-              onClick={() => loadR2Images(manageVisibility)}
-              disabled={loadingR2}
-              className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-3 py-1.5 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A] disabled:opacity-50"
+              onClick={() => setActiveTab("manage")}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+                activeTab === "manage"
+                  ? "bg-[#121110] text-white"
+                  : "text-[#6D675F] hover:text-[#121110]"
+              }`}
             >
-              <RefreshCw className={`h-3.5 w-3.5 ${loadingR2 ? "animate-spin" : ""}`} />
-              Refresh
+              <Images className="h-3.5 w-3.5" />
+              Manage Photos ({r2Images.length})
             </button>
-          </div>
-        </div>
-
-        {loadingR2 ? (
-          <p className="mt-6 text-center text-xs text-[#6D675F]">Loading photos...</p>
-        ) : r2Images.length === 0 ? (
-          <div className="mt-5 rounded-xl border border-dashed border-[#E5DEC9] bg-[#FAF8F5] p-8 text-center text-xs text-[#6D675F]">
-            No {manageVisibility} photos found in R2.
-          </div>
-        ) : (
-          <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
-            {r2Images.map((img) => {
-              const checked = selectedKeys.has(img.key);
-              return (
-                <div
-                  key={img.key}
-                  className={`group relative overflow-hidden rounded-xl border bg-[#FAF8F5] transition ${
-                    checked ? "border-red-500 ring-2 ring-red-200" : "border-[#E5DEC9]"
-                  }`}
-                >
-                  <img
-                    src={img.url}
-                    alt={img.key}
-                    loading="lazy"
-                    onClick={() => toggleSelectKey(img.key)}
-                    className="aspect-[4/3] w-full cursor-pointer object-cover"
-                  />
-                  <input
-                    type="checkbox"
-                    checked={checked}
-                    onChange={() => toggleSelectKey(img.key)}
-                    aria-label={`Select ${img.key}`}
-                    className="absolute left-2.5 top-2.5 h-4 w-4 cursor-pointer accent-red-600"
-                  />
-                  <button
-                    type="button"
-                    disabled={deletingKey === img.key || bulkDeleting}
-                    onClick={() => handleDeleteR2Image(img.key)}
-                    title="Delete photo"
-                    className="absolute right-2 top-2 inline-flex items-center gap-1 rounded-full bg-red-600/95 px-2.5 py-1 text-[11px] font-semibold text-white shadow-xs transition hover:bg-red-700 disabled:opacity-50"
-                  >
-                    <Trash2 className="h-3 w-3" />
-                    {deletingKey === img.key ? "Deleting..." : "Delete"}
-                  </button>
-                </div>
-              );
-            })}
           </div>
         )}
       </div>
+
+      {/* TAB 1: UPLOAD PHOTOS */}
+      {!manageOnly && activeTab === "upload" && (
+        <div className="mt-6 space-y-6">
+          {/* Step 1: Visibility */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#57514A]">
+              Step 1 — Who can see these photos?
+            </p>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setVisibility("public")}
+                className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
+                  visibility === "public"
+                    ? "border-[#B8924A] bg-[#FAF8F5] ring-1 ring-[#B8924A]"
+                    : "border-[#E5DEC9] bg-white hover:bg-[#FAF8F5]"
+                }`}
+              >
+                <Globe
+                  className={`mt-0.5 h-5 w-5 shrink-0 ${
+                    visibility === "public" ? "text-[#B8924A]" : "text-[#6D675F]"
+                  }`}
+                />
+                <div>
+                  <p className="text-sm font-semibold text-[#121110]">Public Gallery</p>
+                  <p className="mt-0.5 text-xs text-[#6D675F]">
+                    Anyone visiting the website can view these photos.
+                  </p>
+                </div>
+              </button>
+
+              <button
+                type="button"
+                disabled={uploading}
+                onClick={() => setVisibility("private")}
+                className={`flex items-start gap-3 rounded-xl border p-4 text-left transition ${
+                  visibility === "private"
+                    ? "border-[#B8924A] bg-[#FAF8F5] ring-1 ring-[#B8924A]"
+                    : "border-[#E5DEC9] bg-white hover:bg-[#FAF8F5]"
+                }`}
+              >
+                <Lock
+                  className={`mt-0.5 h-5 w-5 shrink-0 ${
+                    visibility === "private" ? "text-[#B8924A]" : "text-[#6D675F]"
+                  }`}
+                />
+                <div>
+                  <p className="text-sm font-semibold text-[#121110]">
+                    Private Gallery (Password Protected)
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#6D675F]">
+                    Visitors must enter your password to view these photos.
+                  </p>
+                </div>
+              </button>
+            </div>
+
+            {visibility === "private" && (
+              <div className="mt-3 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] p-4">
+                <label className="flex items-center gap-1.5 text-xs font-semibold text-[#121110]">
+                  <KeyRound className="h-3.5 w-3.5 text-[#B8924A]" />
+                  Private Gallery Password
+                </label>
+                <input
+                  type="password"
+                  value={privatePassword}
+                  disabled={uploading}
+                  onChange={(e) => setPrivatePassword(e.target.value)}
+                  placeholder="Enter a password (min 4 characters) or leave blank to keep current"
+                  className="mt-2 w-full rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-sm text-[#121110] outline-none focus:border-[#B8924A] disabled:opacity-50"
+                />
+              </div>
+            )}
+          </div>
+
+          {/* Step 2: Select Files or Folder */}
+          <div>
+            <p className="text-xs font-bold uppercase tracking-wider text-[#57514A]">
+              Step 2 — Choose photos or a folder
+            </p>
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (!uploading) setDragActive(true);
+              }}
+              onDragLeave={() => setDragActive(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setDragActive(false);
+                if (!uploading) handleFileSelect(e.dataTransfer.files, false);
+              }}
+              className={`mt-3 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition ${
+                uploading
+                  ? "border-[#E5DEC9] bg-[#FAF8F5] opacity-60"
+                  : dragActive
+                    ? "border-[#B8924A] bg-[#F1ECE3]/60"
+                    : "border-[#C9A45C]/70 bg-[#FAF8F5] hover:border-[#B8924A]"
+              }`}
+            >
+              <Upload className="h-7 w-7 text-[#B8924A]" />
+              <p className="mt-3 text-sm font-semibold text-[#121110]">
+                {uploading
+                  ? "Uploading your photos..."
+                  : "Drag & drop photos here, or click a button below"}
+              </p>
+              <p className="mt-1 text-xs text-[#6D675F]">
+                Supports JPEG, PNG, WebP, GIF • Max 10 MB per photo
+              </p>
+
+              <input
+                ref={bulkInputRef}
+                type="file"
+                multiple
+                disabled={uploading}
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={(e) => handleFileSelect(e.target.files, false)}
+                className="hidden"
+              />
+              <input
+                ref={folderInputRef}
+                type="file"
+                multiple
+                disabled={uploading}
+                onChange={(e) => handleFileSelect(e.target.files, true)}
+                className="hidden"
+              />
+
+              <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => bulkInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#121110] bg-white px-5 py-2.5 text-xs font-semibold text-[#121110] transition hover:bg-[#F1ECE3] disabled:opacity-50"
+                >
+                  <Images className="h-4 w-4 text-[#B8924A]" />
+                  Choose Photos
+                </button>
+
+                <button
+                  type="button"
+                  disabled={uploading}
+                  onClick={() => folderInputRef.current?.click()}
+                  className="inline-flex items-center gap-2 rounded-full border border-[#121110] bg-white px-5 py-2.5 text-xs font-semibold text-[#121110] transition hover:bg-[#F1ECE3] disabled:opacity-50"
+                >
+                  <FolderUp className="h-4 w-4 text-[#B8924A]" />
+                  Choose Folder
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Step 3: Confirm & Upload */}
+          {stagedItems.length > 0 && !uploading && (
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-[#C9A45C] bg-[#FAF8F5] px-5 py-4">
+              <div>
+                <p className="text-sm font-semibold text-[#121110]">
+                  {stagedItems.length} {stagedItems.length === 1 ? "photo" : "photos"} ready to
+                  upload
+                </p>
+                <p className="text-xs text-[#6D675F]">
+                  Destination:{" "}
+                  <strong>{visibility === "private" ? "Private Gallery" : "Public Gallery"}</strong>
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setStagedItems([])}
+                  className="rounded-full border border-[#E5DEC9] bg-white px-4 py-2 text-xs font-semibold text-[#6D675F] transition hover:text-[#121110]"
+                >
+                  Clear
+                </button>
+                <button
+                  type="button"
+                  onClick={handleStartUpload}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#121110] px-6 py-2.5 text-xs font-semibold text-white transition hover:bg-[#272420]"
+                >
+                  <Upload className="h-3.5 w-3.5" />
+                  Upload {stagedItems.length} {stagedItems.length === 1 ? "Photo" : "Photos"}
+                </button>
+              </div>
+            </div>
+          )}
+
+          {progress && (
+            <div>
+              <div className="flex items-center justify-between text-xs font-medium text-[#121110]">
+                <span>
+                  Uploading: {progress.done} of {progress.total} photos
+                </span>
+                <span>{pct}%</span>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#E5DEC9]">
+                <div
+                  className="h-full bg-[#B8924A] transition-all duration-300"
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+            </div>
+          )}
+
+          {successCount > 0 && !uploading && (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs font-medium text-emerald-800">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  Uploaded {successCount} {successCount === 1 ? "photo" : "photos"} to{" "}
+                  <strong>{visibility === "private" ? "Private Gallery" : "Public Gallery"}</strong>.{" "}
+                  {passwordSavedMsg}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveTab("manage")}
+                className="font-semibold underline hover:text-emerald-950"
+              >
+                View in Manage Photos →
+              </button>
+            </div>
+          )}
+
+          {skippedNonImages > 0 && !uploading && (
+            <p className="text-xs text-[#6D675F]">
+              Skipped {skippedNonImages} non-image {skippedNonImages === 1 ? "file" : "files"} from
+              the folder.
+            </p>
+          )}
+
+          {failedFiles.length > 0 && (
+            <div className="rounded-xl border border-red-200 bg-red-50 p-4">
+              <div className="flex items-center gap-2 text-xs font-semibold text-red-800">
+                <AlertCircle className="h-4 w-4 shrink-0 text-red-600" />
+                <span>Could not upload ({failedFiles.length})</span>
+              </div>
+              <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto text-xs text-red-700">
+                {failedFiles.map((f, idx) => (
+                  <li key={`${f.name}-${idx}`}>
+                    <strong>{f.name}:</strong> {f.reason}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB 2: MANAGE / DELETE UPLOADED PHOTOS */}
+      {(manageOnly || activeTab === "manage") && (
+        <div className="mt-6">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-full border border-[#E5DEC9] bg-[#FAF8F5] p-1">
+                <button
+                  type="button"
+                  onClick={() => setManageVisibility("public")}
+                  className={`rounded-full px-4 py-1 text-xs font-semibold transition ${
+                    manageVisibility === "public"
+                      ? "bg-[#121110] text-white"
+                      : "text-[#6D675F] hover:text-[#121110]"
+                  }`}
+                >
+                  Public
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setManageVisibility("private")}
+                  className={`rounded-full px-4 py-1 text-xs font-semibold transition ${
+                    manageVisibility === "private"
+                      ? "bg-[#121110] text-white"
+                      : "text-[#6D675F] hover:text-[#121110]"
+                  }`}
+                >
+                  Private
+                </button>
+              </div>
+
+              <Link
+                href={manageVisibility === "private" ? "/gallery?view=private" : "/gallery"}
+                target="_blank"
+                className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] px-3.5 py-1.5 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A]"
+              >
+                <ExternalLink className="h-3.5 w-3.5" />
+                Open Gallery
+              </Link>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {r2Images.length > 0 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setSelectedKeys(
+                        selectedKeys.size === r2Images.length
+                          ? new Set()
+                          : new Set(r2Images.map((img) => img.key))
+                      )
+                    }
+                    className="rounded-full border border-[#E5DEC9] px-3 py-1.5 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A]"
+                  >
+                    {selectedKeys.size === r2Images.length ? "Deselect All" : "Select All"}
+                  </button>
+                  {selectedKeys.size > 0 && (
+                    <button
+                      type="button"
+                      disabled={bulkDeleting}
+                      onClick={handleBulkDeleteR2}
+                      className="inline-flex items-center gap-1.5 rounded-full bg-red-600 px-3.5 py-1.5 text-xs font-semibold text-white transition hover:bg-red-700 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      {bulkDeleting ? "Deleting..." : `Delete (${selectedKeys.size})`}
+                    </button>
+                  )}
+                </>
+              )}
+              <button
+                type="button"
+                onClick={() => loadR2Images(manageVisibility)}
+                disabled={loadingR2}
+                className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DEC9] px-3 py-1.5 text-xs font-semibold text-[#121110] transition hover:border-[#B8924A] disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${loadingR2 ? "animate-spin" : ""}`} />
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          {loadingR2 ? (
+            <p className="mt-8 text-center text-xs text-[#6D675F]">Loading photos...</p>
+          ) : r2Images.length === 0 ? (
+            <div className="mt-5 rounded-xl border border-dashed border-[#E5DEC9] bg-[#FAF8F5] p-8 text-center text-xs text-[#6D675F]">
+              No {manageVisibility} photos uploaded yet.
+            </div>
+          ) : (
+            <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4">
+              {r2Images.map((img) => {
+                const checked = selectedKeys.has(img.key);
+                return (
+                  <div
+                    key={img.key}
+                    className={`group relative overflow-hidden rounded-xl border bg-[#FAF8F5] transition ${
+                      checked ? "border-red-500 ring-2 ring-red-200" : "border-[#E5DEC9]"
+                    }`}
+                  >
+                    <img
+                      src={img.url}
+                      alt={img.key}
+                      loading="lazy"
+                      onClick={() => toggleSelectKey(img.key)}
+                      className="aspect-[4/3] w-full cursor-pointer object-cover"
+                    />
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleSelectKey(img.key)}
+                      aria-label={`Select ${img.key}`}
+                      className="absolute left-2.5 top-2.5 h-4 w-4 cursor-pointer accent-red-600"
+                    />
+                    <button
+                      type="button"
+                      disabled={deletingKey === img.key || bulkDeleting}
+                      onClick={() => handleDeleteR2Image(img.key)}
+                      title="Delete photo"
+                      className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/65 text-white opacity-90 transition hover:bg-red-600 disabled:opacity-50"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }

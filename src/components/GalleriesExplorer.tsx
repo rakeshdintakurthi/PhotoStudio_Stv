@@ -190,6 +190,10 @@ export function GalleriesExplorer({
                   src={album.cover_image_url || "/samples/hero-studio.jpg"}
                   alt={album.title}
                   loading="lazy"
+                  onError={(e) => {
+                    e.currentTarget.onerror = null;
+                    e.currentTarget.src = "/samples/hero-studio.jpg";
+                  }}
                   className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-transparent to-transparent" />
