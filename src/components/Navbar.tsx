@@ -22,33 +22,25 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
 
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md shadow-2xs">
-      <div className="mx-auto flex max-w-7xl items-center justify-between px-4 py-3 sm:px-6 lg:px-8">
-        <Link href="/" className="flex items-center gap-3.5 group">
-          {settings.logo_url ? (
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-full bg-white ring-1 ring-slate-200/80 transition-transform duration-300 group-hover:scale-105">
-              <img
-                src={settings.logo_url}
-                alt={settings.studio_name}
-                className="h-full w-full object-cover"
-              />
-            </div>
-          ) : (
-            <div className="flex h-12 w-12 items-center justify-center rounded-full bg-[#132247] text-sm font-semibold text-white">
-              {settings.studio_name.slice(0, 2).toUpperCase()}
-            </div>
-          )}
-          <div className="hidden sm:block border-l border-slate-200 pl-3.5">
-            <p className="font-editorial text-xl font-bold leading-tight tracking-wide text-[#132247]">
+      <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-3 py-2.5 sm:px-6 lg:px-8">
+        <Link href="/" className="group flex shrink-0 items-center gap-3">
+          <img
+            src={settings.logo_url || "/branding/studio-logo.png"}
+            alt={settings.studio_name}
+            className="h-[52px] w-auto shrink-0 object-contain sm:h-[60px]"
+          />
+          <div className="hidden border-l border-slate-200 pl-3 lg:block">
+            <p className="font-editorial whitespace-nowrap text-lg font-bold leading-tight tracking-wide text-[#132247]">
               {settings.studio_name}
             </p>
-            <p className="text-[11px] font-medium uppercase tracking-[0.16em] text-slate-500">
+            <p className="whitespace-nowrap text-[10px] font-medium uppercase tracking-[0.15em] text-slate-500">
               {settings.tagline}
             </p>
           </div>
         </Link>
 
         {/* Desktop Nav */}
-        <nav className="hidden md:flex items-center gap-6">
+        <nav className="hidden items-center gap-5 md:flex">
           {navLinks.map((item) => {
             const active =
               item.href === "/"
