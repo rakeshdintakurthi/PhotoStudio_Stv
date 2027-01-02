@@ -25,38 +25,47 @@ export function OpeningIntro({
 }) {
   const [phase, setPhase] = useState<Phase>("idle");
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const timersRef = useRef<number[]>([]);
+  const skippedRef = useRef(false);
+
+  function clearAllTimers() {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
+    }
+    timersRef.current = [];
+  }
 
   useEffect(() => {
     const alreadySeen = window.sessionStorage.getItem("stv_intro_seen") === "1";
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-    let t1 = 0;
-    let t2 = 0;
-    let t3 = 0;
-    let t4 = 0;
-
     const raf = window.requestAnimationFrame(() => {
-      if (alreadySeen || reducedMotion) {
+      if (alreadySeen || reducedMotion || skippedRef.current) {
         setPhase("done");
         return;
       }
 
+      window.sessionStorage.setItem("stv_intro_seen", "1");
       setPhase("book");
-      t1 = window.setTimeout(() => setPhase("letter"), 2400);
-      t2 = window.setTimeout(() => setPhase("logo"), 5200);
-      t3 = window.setTimeout(() => setPhase("exiting"), 8300);
-      t4 = window.setTimeout(() => {
-        window.sessionStorage.setItem("stv_intro_seen", "1");
-        setPhase("done");
-      }, 9100);
+      timersRef.current = [
+        window.setTimeout(() => {
+          if (!skippedRef.current) setPhase("letter");
+        }, 2400),
+        window.setTimeout(() => {
+          if (!skippedRef.current) setPhase("logo");
+        }, 5200),
+        window.setTimeout(() => {
+          if (!skippedRef.current) setPhase("exiting");
+        }, 8300),
+        window.setTimeout(() => {
+          setPhase("done");
+        }, 9100),
+      ];
     });
 
     return () => {
       window.cancelAnimationFrame(raf);
-      window.clearTimeout(t1);
-      window.clearTimeout(t2);
-      window.clearTimeout(t3);
-      window.clearTimeout(t4);
+      clearAllTimers();
     };
   }, []);
 
@@ -148,9 +157,11 @@ export function OpeningIntro({
   }, [phase]);
 
   function handleSkip() {
+    skippedRef.current = true;
+    clearAllTimers();
     window.sessionStorage.setItem("stv_intro_seen", "1");
     setPhase("exiting");
-    window.setTimeout(() => setPhase("done"), 500);
+    timersRef.current.push(window.setTimeout(() => setPhase("done"), 500));
   }
 
   if (phase === "idle" || phase === "done") return null;

@@ -132,15 +132,21 @@ export async function processUploadedEventPhoto(
       .replace(/[^a-z0-9-_]+/g, "-")
       .slice(0, 32) || "photo";
 
-  const filename = `${safeBase}-${id}.jpg`;
+  const ext = path.extname(originalName).toLowerCase() || ".jpg";
+  const contentType =
+    ext === ".png"
+      ? "image/png"
+      : ext === ".webp"
+        ? "image/webp"
+        : ext === ".gif"
+          ? "image/gif"
+          : "image/jpeg";
+
+  const filename = `${safeBase}-${id}${ext}`;
   const thumbFilename = `${safeBase}-${id}-thumb.jpg`;
 
-  const [mainResult, thumbBuffer] = await Promise.all([
-    sharp(buffer)
-      .rotate()
-      .resize({ width: 2200, height: 2200, fit: "inside", withoutEnlargement: true })
-      .jpeg({ quality: 84, progressive: true })
-      .toBuffer({ resolveWithObject: true }),
+  const [metadata, thumbBuffer] = await Promise.all([
+    sharp(buffer).metadata(),
     sharp(buffer)
       .rotate()
       .resize({ width: 680, height: 680, fit: "inside", withoutEnlargement: true })
@@ -148,8 +154,13 @@ export async function processUploadedEventPhoto(
       .toBuffer(),
   ]);
 
+  const swapDimensions =
+    typeof metadata.orientation === "number" && metadata.orientation >= 5 && metadata.orientation <= 8;
+  const width = (swapDimensions ? metadata.height : metadata.width) || 0;
+  const height = (swapDimensions ? metadata.width : metadata.height) || 0;
+
   const [url, thumbUrl] = await Promise.all([
-    uploadToBucket(`events/${eventId}/${filename}`, mainResult.data, "image/jpeg"),
+    uploadToBucket(`events/${eventId}/${filename}`, buffer, contentType),
     uploadToBucket(`events/${eventId}/${thumbFilename}`, thumbBuffer, "image/jpeg"),
   ]);
 
@@ -159,9 +170,9 @@ export async function processUploadedEventPhoto(
     filename,
     url,
     thumbUrl,
-    width: mainResult.info.width,
-    height: mainResult.info.height,
-    sizeBytes: mainResult.info.size,
+    width,
+    height,
+    sizeBytes: buffer.length,
   };
 }
 
@@ -222,6 +233,6 @@ export async function applyWatermark(
 
   return sharp(imageBuffer)
     .composite([{ input: Buffer.from(svgOverlay), top: 0, left: 0 }])
-    .jpeg({ quality: 88 })
+    .jpeg({ quality: 96 })
     .toBuffer();
 }

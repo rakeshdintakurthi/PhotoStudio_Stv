@@ -54,11 +54,21 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   }
 
   const downloadName = row.original_name.replace(/[^a-zA-Z0-9._-]/g, "_");
+  const lowerName = downloadName.toLowerCase();
+  const contentType = row.watermark_enabled
+    ? "image/jpeg"
+    : lowerName.endsWith(".png")
+      ? "image/png"
+      : lowerName.endsWith(".webp")
+        ? "image/webp"
+        : lowerName.endsWith(".gif")
+          ? "image/gif"
+          : "image/jpeg";
   await incrementMetric("image_downloads", 1);
 
   return new NextResponse(new Uint8Array(fileBuffer), {
     headers: {
-      "Content-Type": "image/jpeg",
+      "Content-Type": contentType,
       "Content-Disposition": `attachment; filename="${downloadName}"`,
       "Cache-Control": "no-store",
     },

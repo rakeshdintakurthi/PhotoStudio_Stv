@@ -384,39 +384,6 @@ export function AdminDashboardClient({
     setLoadingPhotos(false);
   }
 
-  async function optimizeImageForUpload(file: File): Promise<File> {
-    if (!file.type.startsWith("image/") || file.size <= 800 * 1024) {
-      return file;
-    }
-    try {
-      const bitmap = await createImageBitmap(file);
-      const maxDim = 2200;
-      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
-      const width = Math.max(1, Math.round(bitmap.width * scale));
-      const height = Math.max(1, Math.round(bitmap.height * scale));
-      const canvas = document.createElement("canvas");
-      canvas.width = width;
-      canvas.height = height;
-      const ctx = canvas.getContext("2d");
-      if (!ctx) {
-        bitmap.close();
-        return file;
-      }
-      ctx.drawImage(bitmap, 0, 0, width, height);
-      bitmap.close();
-      const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.88)
-      );
-      if (!blob || blob.size >= file.size) {
-        return file;
-      }
-      const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
-      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
-    } catch {
-      return file;
-    }
-  }
-
   async function handleBulkUpload(fileList: FileList | null) {
     if (!fileList || !activeEvent) return;
     const files = Array.from(fileList);
@@ -433,8 +400,7 @@ export function AdminDashboardClient({
         const currentIndex = nextIndex++;
         const file = files[currentIndex];
         try {
-          const prepared = await optimizeImageForUpload(file);
-          const uploaded = await uploadFileToSupabase("tmp-photos", prepared);
+          const uploaded = await uploadFileToSupabase("tmp-photos", file);
           const res = await fetch(`/api/events/${activeEvent!.id}/photos`, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
