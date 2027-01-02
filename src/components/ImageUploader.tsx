@@ -48,12 +48,36 @@ function resolveMimeType(file: File): string {
   return EXT_TO_MIME[ext] ?? "";
 }
 
+function toIsoDateIfPossible(rawDate: string): string {
+  const trimmed = rawDate.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const firstPart = trimmed.split(/[–,]/)[0]?.trim() || "";
+  const parsed = Date.parse(firstPart);
+  if (!Number.isNaN(parsed)) {
+    const d = new Date(parsed);
+    const yyyy = d.getFullYear();
+    const mm = String(d.getMonth() + 1).padStart(2, "0");
+    const dd = String(d.getDate()).padStart(2, "0");
+    return `${yyyy}-${mm}-${dd}`;
+  }
+  return "";
+}
+
+export interface UploaderEventOption {
+  id: number;
+  title: string;
+  event_date: string;
+  school_name?: string;
+}
+
 export function ImageUploader({
   onUploaded,
   manageOnly = false,
+  events = [],
 }: {
   onUploaded?: () => void;
   manageOnly?: boolean;
+  events?: UploaderEventOption[];
 }) {
   const bulkInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
@@ -61,8 +85,17 @@ export function ImageUploader({
   const [activeTab, setActiveTab] = useState<ViewTab>(manageOnly ? "manage" : "upload");
   const [visibility, setVisibility] = useState<VisibilityMode>("public");
   const [privatePassword, setPrivatePassword] = useState("");
+  const [selectedSchoolName, setSelectedSchoolName] = useState("");
+  const [selectedEventId, setSelectedEventId] = useState("");
   const [eventName, setEventName] = useState("");
   const [eventDate, setEventDate] = useState("");
+
+  const uniqueSchools = Array.from(
+    new Set(events.map((e) => e.school_name).filter((s): s is string => Boolean(s)))
+  );
+  const filteredEventOptions = selectedSchoolName
+    ? events.filter((e) => e.school_name === selectedSchoolName)
+    : events;
   const [stagedItems, setStagedItems] = useState<StagedItem[]>([]);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
@@ -446,6 +479,62 @@ export function ImageUploader({
             )}
 
             <div className="mt-3 grid gap-3 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] p-4 sm:grid-cols-2">
+              {events.length > 0 && (
+                <>
+                  {uniqueSchools.length > 0 && (
+                    <div>
+                      <label className="block text-xs font-semibold text-[#121110]">
+                        Select School / College
+                      </label>
+                      <select
+                        value={selectedSchoolName}
+                        disabled={uploading}
+                        onChange={(e) => {
+                          setSelectedSchoolName(e.target.value);
+                          setSelectedEventId("");
+                        }}
+                        className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-sm text-[#121110] outline-none focus:border-[#B8924A] disabled:opacity-50"
+                      >
+                        <option value="">All Schools &amp; Colleges</option>
+                        {uniqueSchools.map((s) => (
+                          <option key={s} value={s}>
+                            {s}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  )}
+
+                  <div className={uniqueSchools.length > 0 ? "" : "sm:col-span-2"}>
+                    <label className="block text-xs font-semibold text-[#121110]">
+                      Select Event
+                    </label>
+                    <select
+                      value={selectedEventId}
+                      disabled={uploading}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSelectedEventId(val);
+                        const matched = filteredEventOptions.find((ev) => String(ev.id) === val);
+                        if (matched) {
+                          setEventName(matched.title);
+                          const iso = toIsoDateIfPossible(matched.event_date);
+                          if (iso) setEventDate(iso);
+                        }
+                      }}
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-white px-4 py-2.5 text-sm text-[#121110] outline-none focus:border-[#B8924A] disabled:opacity-50"
+                    >
+                      <option value="">-- Choose an event --</option>
+                      {filteredEventOptions.map((ev) => (
+                        <option key={ev.id} value={String(ev.id)}>
+                          {ev.title} ({ev.event_date})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </>
+              )}
+
               <div>
                 <label className="block text-xs font-semibold text-[#121110]">
                   Event Name (for visitor search)

@@ -90,10 +90,18 @@ export function AdminDashboardClient({
   // School state
   const [schoolForm, setSchoolForm] = useState({ name: "", city: "", contact_person: "" });
   const [editingSchoolId, setEditingSchoolId] = useState<number | null>(null);
+  const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>("all");
+  const [showInlineSchoolForm, setShowInlineSchoolForm] = useState(false);
+  const [inlineSchoolName, setInlineSchoolName] = useState("");
+  const [inlineSchoolCity, setInlineSchoolCity] = useState("");
+  const [savingInlineSchool, setSavingInlineSchool] = useState(false);
 
   // Event modal/form state
   const [showEventForm, setShowEventForm] = useState(false);
   const [editingEventId, setEditingEventId] = useState<number | null>(null);
+  const [galleryAccessMode, setGalleryAccessMode] = useState<"public" | "private" | "link-only">(
+    "public"
+  );
   const [eventForm, setEventForm] = useState({
     school_id: String(initialSchools[0]?.id || ""),
     title: "",
@@ -169,11 +177,44 @@ export function AdminDashboardClient({
     }
   }
 
+  async function handleSaveInlineSchool(e: React.FormEvent) {
+    e.preventDefault();
+    if (!inlineSchoolName.trim() || savingInlineSchool) return;
+    setSavingInlineSchool(true);
+    try {
+      const res = await fetch("/api/schools", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: inlineSchoolName.trim(),
+          city: inlineSchoolCity.trim(),
+          contact_person: "",
+        }),
+      });
+      if (res.ok) {
+        const created = (await res.json()) as { id: number };
+        setInlineSchoolName("");
+        setInlineSchoolCity("");
+        setShowInlineSchoolForm(false);
+        await refreshData();
+        setSelectedSchoolFilter(String(created.id));
+        setEventForm((prev) => ({ ...prev, school_id: String(created.id) }));
+        showToast("School / College added.");
+      }
+    } finally {
+      setSavingInlineSchool(false);
+    }
+  }
+
   // EVENT HANDLERS
   function openNewEventForm() {
     setEditingEventId(null);
+    setGalleryAccessMode("public");
     setEventForm({
-      school_id: String(schools[0]?.id || ""),
+      school_id:
+        selectedSchoolFilter !== "all"
+          ? selectedSchoolFilter
+          : String(schools[0]?.id || ""),
       title: "",
       event_date: "",
       academic_year: "2026-27",
@@ -192,6 +233,9 @@ export function AdminDashboardClient({
 
   function openEditEventForm(ev: AdminEventRow) {
     setEditingEventId(ev.id);
+    setGalleryAccessMode(
+      ev.is_protected === 1 ? "private" : ev.is_public === 1 ? "public" : "link-only"
+    );
     setEventForm({
       school_id: String(ev.school_id),
       title: ev.title,
@@ -340,35 +384,94 @@ export function AdminDashboardClient({
     setLoadingPhotos(false);
   }
 
+  async function optimizeImageForUpload(file: File): Promise<File> {
+    if (!file.type.startsWith("image/") || file.size <= 800 * 1024) {
+      return file;
+    }
+    try {
+      const bitmap = await createImageBitmap(file);
+      const maxDim = 2200;
+      const scale = Math.min(1, maxDim / Math.max(bitmap.width, bitmap.height));
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        bitmap.close();
+        return file;
+      }
+      ctx.drawImage(bitmap, 0, 0, width, height);
+      bitmap.close();
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, "image/jpeg", 0.88)
+      );
+      if (!blob || blob.size >= file.size) {
+        return file;
+      }
+      const baseName = file.name.replace(/\.[^.]+$/, "") || "photo";
+      return new File([blob], `${baseName}.jpg`, { type: "image/jpeg" });
+    } catch {
+      return file;
+    }
+  }
+
   async function handleBulkUpload(fileList: FileList | null) {
     if (!fileList || !activeEvent) return;
     const files = Array.from(fileList);
     if (files.length === 0) return;
 
     setUploadProgress({ done: 0, total: files.length });
-    try {
-      const batchSize = 3;
-      for (let i = 0; i < files.length; i += batchSize) {
-        const batch = files.slice(i, i + batchSize);
-        const uploadedItems = await Promise.all(
-          batch.map((f) => uploadFileToSupabase("tmp-photos", f))
-        );
-        const res = await fetch(`/api/events/${activeEvent.id}/photos`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ items: uploadedItems }),
-        });
-        if (!res.ok) {
-          throw new Error("Failed to process uploaded photos.");
-        }
-        setUploadProgress({ done: Math.min(i + batch.length, files.length), total: files.length });
-      }
+    let nextIndex = 0;
+    let succeeded = 0;
+    let firstError: string | null = null;
+    const concurrency = Math.min(3, files.length);
 
-      await openPhotoManager(activeEvent);
-      await refreshData();
-      showToast(`${files.length} photo(s) uploaded.`);
-    } catch (err) {
-      showToast(err instanceof Error ? err.message : "Upload failed.");
+    async function worker() {
+      while (nextIndex < files.length) {
+        const currentIndex = nextIndex++;
+        const file = files[currentIndex];
+        try {
+          const prepared = await optimizeImageForUpload(file);
+          const uploaded = await uploadFileToSupabase("tmp-photos", prepared);
+          const res = await fetch(`/api/events/${activeEvent!.id}/photos`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ items: [uploaded] }),
+          });
+          if (!res.ok) {
+            const data = await res.json().catch(() => ({}));
+            throw new Error(data.error || `Failed to save ${file.name}.`);
+          }
+          succeeded++;
+        } catch (err) {
+          if (!firstError) {
+            firstError = err instanceof Error ? err.message : `Failed to upload ${file.name}.`;
+          }
+        } finally {
+          setUploadProgress((prev) =>
+            prev ? { ...prev, done: Math.min(prev.done + 1, prev.total) } : null
+          );
+        }
+      }
+    }
+
+    try {
+      await Promise.all(Array.from({ length: concurrency }, () => worker()));
+      if (succeeded > 0) {
+        await openPhotoManager(activeEvent);
+        await refreshData();
+      }
+      if (firstError) {
+        showToast(
+          succeeded > 0
+            ? `${succeeded} of ${files.length} uploaded. Error: ${firstError}`
+            : firstError
+        );
+      } else {
+        showToast(`${succeeded} photo(s) uploaded.`);
+      }
     } finally {
       setUploadProgress(null);
     }
@@ -819,17 +922,97 @@ export function AdminDashboardClient({
               <div>
                 <h2 className="font-editorial text-3xl font-semibold">Event Galleries</h2>
                 <p className="text-sm text-[#6D675F]">
-                  Create albums, upload photos in bulk, control downloads, and share links.
+                  Create a school or college, select it to view its events, and upload photos.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={openNewEventForm}
-                className="inline-flex items-center gap-2 rounded-full bg-[#121110] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+              <div className="flex flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShowInlineSchoolForm((v) => !v)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-[#121110] bg-white px-4 py-2.5 text-xs font-semibold text-[#121110] hover:bg-[#F1ECE3]"
+                >
+                  <Plus className="h-3.5 w-3.5 text-[#B8924A]" />
+                  Add School / College
+                </button>
+                <button
+                  type="button"
+                  onClick={openNewEventForm}
+                  className="inline-flex items-center gap-2 rounded-full bg-[#121110] px-5 py-2.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+                >
+                  <FolderPlus className="h-4 w-4 text-[#C9A45C]" />
+                  Create New Event
+                </button>
+              </div>
+            </div>
+
+            {/* Inline Create School / College Form */}
+            {showInlineSchoolForm && (
+              <form
+                onSubmit={handleSaveInlineSchool}
+                className="flex flex-wrap items-end gap-3 rounded-2xl border border-[#E5DEC9] bg-white p-5 shadow-xs"
               >
-                <FolderPlus className="h-4 w-4 text-[#C9A45C]" />
-                Create New Event
-              </button>
+                <div className="min-w-[220px] flex-1">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                    School or College Name *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={inlineSchoolName}
+                    onChange={(e) => setInlineSchoolName(e.target.value)}
+                    placeholder="e.g., Rainbow School Repalle / ASN Degree College"
+                    className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div className="w-full sm:w-56">
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                    City / Location (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    value={inlineSchoolCity}
+                    onChange={(e) => setInlineSchoolCity(e.target.value)}
+                    placeholder="e.g., Vijayawada / Guntur"
+                    className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowInlineSchoolForm(false)}
+                    className="rounded-full border border-[#E5DEC9] px-4 py-2.5 text-xs font-medium"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingInlineSchool}
+                    className="rounded-full bg-[#121110] px-5 py-2.5 text-xs font-semibold text-white hover:bg-[#272420]"
+                  >
+                    {savingInlineSchool ? "Saving..." : "Save School / College"}
+                  </button>
+                </div>
+              </form>
+            )}
+
+            {/* School / College Filter Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5DEC9] bg-white px-5 py-3.5 shadow-xs">
+              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                <Building2 className="h-4 w-4 text-[#B8924A]" />
+                Select School / College:
+              </div>
+              <select
+                value={selectedSchoolFilter}
+                onChange={(e) => setSelectedSchoolFilter(e.target.value)}
+                className="min-w-[240px] flex-1 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm font-medium text-[#121110] sm:max-w-sm"
+              >
+                <option value="all">All Schools &amp; Colleges ({events.length} events)</option>
+                {schools.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.name} {s.city ? `— ${s.city}` : ""}
+                  </option>
+                ))}
+              </select>
             </div>
 
             {/* Event Create / Edit Panel */}
@@ -852,6 +1035,24 @@ export function AdminDashboardClient({
                 </div>
 
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  <div>
+                    <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                      School / College *
+                    </label>
+                    <select
+                      required
+                      value={eventForm.school_id}
+                      onChange={(e) => setEventForm({ ...eventForm, school_id: e.target.value })}
+                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
+                    >
+                      {schools.map((s) => (
+                        <option key={s.id} value={String(s.id)}>
+                          {s.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
                       Event Name *
@@ -955,18 +1156,87 @@ export function AdminDashboardClient({
                     />
                   </div>
 
-                  <div>
+                  <div className="sm:col-span-2 lg:col-span-3">
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
-                      Optional Gallery Password
+                      Gallery Visibility &amp; Access *
                     </label>
-                    <input
-                      type="text"
-                      value={eventForm.password}
-                      onChange={(e) => setEventForm({ ...eventForm, password: e.target.value })}
-                      placeholder={editingEventId ? "Leave blank to keep current" : "Optional"}
-                      className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm"
-                    />
+                    <div className="mt-2 grid gap-2.5 sm:grid-cols-3">
+                      {(
+                        [
+                          {
+                            id: "public",
+                            label: "Public",
+                            desc: "Visible to everyone in Galleries",
+                          },
+                          {
+                            id: "private",
+                            label: "Private (Password)",
+                            desc: "Requires password to view",
+                          },
+                          {
+                            id: "link-only",
+                            label: "Link-Only",
+                            desc: "Hidden from list; share link only",
+                          },
+                        ] as const
+                      ).map((opt) => (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          onClick={() => {
+                            setGalleryAccessMode(opt.id);
+                            if (opt.id === "public") {
+                              setEventForm({
+                                ...eventForm,
+                                is_public: true,
+                                password: "",
+                                clear_password: true,
+                              });
+                            } else if (opt.id === "private") {
+                              setEventForm({
+                                ...eventForm,
+                                is_public: true,
+                                clear_password: false,
+                              });
+                            } else {
+                              setEventForm({
+                                ...eventForm,
+                                is_public: false,
+                                password: "",
+                                clear_password: true,
+                              });
+                            }
+                          }}
+                          className={`rounded-xl border p-3 text-left transition ${
+                            galleryAccessMode === opt.id
+                              ? "border-[#B8924A] bg-[#FAF8F5] ring-1 ring-[#B8924A]"
+                              : "border-[#E5DEC9] bg-white hover:bg-[#FAF8F5]"
+                          }`}
+                        >
+                          <p className="text-xs font-semibold text-[#121110]">{opt.label}</p>
+                          <p className="mt-0.5 text-[11px] text-[#6D675F]">{opt.desc}</p>
+                        </button>
+                      ))}
+                    </div>
                   </div>
+
+                  {galleryAccessMode === "private" && (
+                    <div>
+                      <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
+                        Gallery Password {editingEventId ? "" : "*"}
+                      </label>
+                      <input
+                        type="text"
+                        required={!editingEventId}
+                        value={eventForm.password}
+                        onChange={(e) => setEventForm({ ...eventForm, password: e.target.value })}
+                        placeholder={
+                          editingEventId ? "Leave blank to keep current" : "Enter password"
+                        }
+                        className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm"
+                      />
+                    </div>
+                  )}
 
                   <div>
                     <label className="block text-xs font-semibold uppercase tracking-wider text-[#57514A]">
@@ -981,14 +1251,6 @@ export function AdminDashboardClient({
                   </div>
 
                   <div className="flex flex-col justify-end gap-2 text-xs">
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={eventForm.is_public}
-                        onChange={(e) => setEventForm({ ...eventForm, is_public: e.target.checked })}
-                      />
-                      Visible in Public Galleries
-                    </label>
                     <label className="inline-flex items-center gap-2">
                       <input
                         type="checkbox"
@@ -1033,7 +1295,10 @@ export function AdminDashboardClient({
 
             {/* Events List */}
             <div className="grid gap-5 md:grid-cols-2">
-              {events.map((ev) => (
+              {(selectedSchoolFilter === "all"
+                ? events
+                : events.filter((ev) => String(ev.school_id) === selectedSchoolFilter)
+              ).map((ev) => (
                 <div
                   key={ev.id}
                   className="flex flex-col overflow-hidden rounded-2xl border border-[#E5DEC9] bg-white shadow-xs"
@@ -1186,7 +1451,11 @@ export function AdminDashboardClient({
                         type="file"
                         multiple
                         accept="image/*"
-                        onChange={(e) => handleBulkUpload(e.target.files)}
+                        onChange={(e) => {
+                          const files = e.target.files;
+                          void handleBulkUpload(files);
+                          e.target.value = "";
+                        }}
                         className="hidden"
                       />
                     </label>
@@ -1289,7 +1558,10 @@ export function AdminDashboardClient({
         {/* R2 GALLERY UPLOAD TAB */}
         {tab === "r2-gallery" && (
           <div className="mx-auto max-w-3xl">
-            <ImageUploader onUploaded={() => showToast("Images uploaded to R2 gallery.")} />
+            <ImageUploader
+              events={events}
+              onUploaded={() => showToast("Images uploaded to Photo Gallery.")}
+            />
           </div>
         )}
 

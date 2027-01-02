@@ -135,24 +135,25 @@ export async function processUploadedEventPhoto(
   const filename = `${safeBase}-${id}.jpg`;
   const thumbFilename = `${safeBase}-${id}-thumb.jpg`;
 
-  const mainResult = await sharp(buffer)
-    .rotate()
-    .resize({ width: 2200, height: 2200, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 84, progressive: true })
-    .toBuffer({ resolveWithObject: true });
-
-  const thumbBuffer = await sharp(buffer)
-    .rotate()
-    .resize({ width: 680, height: 680, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 78, progressive: true })
-    .toBuffer();
+  const [mainResult, thumbBuffer] = await Promise.all([
+    sharp(buffer)
+      .rotate()
+      .resize({ width: 2200, height: 2200, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 84, progressive: true })
+      .toBuffer({ resolveWithObject: true }),
+    sharp(buffer)
+      .rotate()
+      .resize({ width: 680, height: 680, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 78, progressive: true })
+      .toBuffer(),
+  ]);
 
   const [url, thumbUrl] = await Promise.all([
     uploadToBucket(`events/${eventId}/${filename}`, mainResult.data, "image/jpeg"),
     uploadToBucket(`events/${eventId}/${thumbFilename}`, thumbBuffer, "image/jpeg"),
   ]);
 
-  await removeFromBucket(rawStoragePath).catch(() => {});
+  void removeFromBucket(rawStoragePath).catch(() => {});
 
   return {
     filename,

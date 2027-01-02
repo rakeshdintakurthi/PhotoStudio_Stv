@@ -4,7 +4,12 @@ import { getDb, getStudioSettings, toPlain } from "@/lib/db";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
-import { GalleriesExplorer, type PublicEventCard, type SchoolOption } from "@/components/GalleriesExplorer";
+import {
+  GalleriesExplorer,
+  type PublicEventCard,
+  type PublicEventPhoto,
+  type SchoolOption,
+} from "@/components/GalleriesExplorer";
 
 async function GalleriesContent() {
   await connection();
@@ -30,6 +35,29 @@ async function GalleriesContent() {
       .all()) as unknown as PublicEventCard[]
   );
 
+  const openEventIds = events.filter((e) => e.is_protected === 0).map((e) => e.id);
+  let photosByEvent: Record<number, PublicEventPhoto[]> = {};
+
+  if (openEventIds.length > 0) {
+    const placeholders = openEventIds.map(() => "?").join(", ");
+    const rows = toPlain(
+      (await db
+        .prepare(
+          `SELECT id, event_id, url, thumb_url, original_name FROM photos WHERE event_id IN (${placeholders}) ORDER BY sort_order ASC, id ASC`
+        )
+        .all(...openEventIds)) as unknown as (PublicEventPhoto & { event_id: number })[]
+    );
+    for (const r of rows) {
+      if (!photosByEvent[r.event_id]) photosByEvent[r.event_id] = [];
+      photosByEvent[r.event_id].push({
+        id: r.id,
+        url: r.url,
+        thumb_url: r.thumb_url,
+        original_name: r.original_name,
+      });
+    }
+  }
+
   const schools = toPlain(
     (await db.prepare("SELECT id, name FROM schools ORDER BY name ASC").all()) as unknown as SchoolOption[]
   );
@@ -49,23 +77,24 @@ async function GalleriesContent() {
                 School &amp; Event Galleries
               </h1>
               <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-                Browse albums organized by school, event, and academic year. Click any event
-                below to view high-resolution photographs.
+                Select a school or college, browse month-wise archives, and unfold event photos.
               </p>
-            </div>
-            <div className="rounded-2xl bg-gradient-to-r from-[#132247] to-[#C81E2B] px-5 py-3.5 text-white shadow-sm">
-              <p className="text-xs font-bold uppercase tracking-wider text-[#FDE047]">
-                ✨ Happy New Year 2026!
-              </p>
-              <p className="mt-0.5 text-sm font-semibold">
-                మీకు మరియు మీ కుటుంబ సభ్యులకు నూతన సంవత్సర శుభాకాంక్షలు
+              <p className="mt-2 inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-[#132247] to-[#C81E2B] px-4 py-1.5 text-xs font-semibold text-white shadow-xs">
+                ✨ Happy New Year 2027! •{" "}
+                <span className="text-[#FDE047]">
+                  మీకు మరియు మీ కుటుంబ సభ్యులకు నూతన సంవత్సర శుభాకాంక్షలు
+                </span>
               </p>
             </div>
           </div>
         </section>
 
         <section className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
-          <GalleriesExplorer events={events} schools={schools} />
+          <GalleriesExplorer
+            events={events}
+            schools={schools}
+            photosByEvent={photosByEvent}
+          />
         </section>
       </main>
 
@@ -79,7 +108,7 @@ export default function GalleriesPage() {
   return (
     <Suspense
       fallback={
-        <div className="flex min-h-screen items-center justify-center bg-[#FAF8F5] text-sm text-[#6D675F]">
+        <div className="flex min-h-screen items-center justify-center bg-white text-sm text-slate-500">
           Loading galleries...
         </div>
       }

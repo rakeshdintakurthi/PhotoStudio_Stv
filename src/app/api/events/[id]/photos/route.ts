@@ -54,24 +54,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
   `);
 
-  const inserted = [];
-  for (const item of items) {
-    const saved = await processUploadedEventPhoto(eventId, item.path, item.originalName);
-    const res = await insertStmt.run(
-      eventId,
-      saved.filename,
-      item.originalName,
-      saved.url,
-      saved.thumbUrl,
-      saved.width,
-      saved.height,
-      saved.sizeBytes,
-      sortOrder++
-    );
-    inserted.push(
-      await db.prepare("SELECT * FROM photos WHERE id = ?").get(Number(res.lastInsertRowid))
-    );
-  }
+  const inserted = await Promise.all(
+    items.map(async (item: { path: string; originalName: string }, idx: number) => {
+      const saved = await processUploadedEventPhoto(eventId, item.path, item.originalName);
+      const res = await insertStmt.run(
+        eventId,
+        saved.filename,
+        item.originalName,
+        saved.url,
+        saved.thumbUrl,
+        saved.width,
+        saved.height,
+        saved.sizeBytes,
+        sortOrder + idx
+      );
+      return db.prepare("SELECT * FROM photos WHERE id = ?").get(Number(res.lastInsertRowid));
+    })
+  );
 
   if (!event.cover_image_url && inserted.length > 0) {
     const first = inserted[0] as { url: string };
