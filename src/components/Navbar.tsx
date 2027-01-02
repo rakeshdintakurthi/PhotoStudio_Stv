@@ -74,6 +74,11 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
     { label: t.nav.contact, href: "/#contact" },
   ];
 
+  const logoSrc =
+    settings.logo_url && settings.logo_url !== "/branding/logo-placeholder.svg"
+      ? settings.logo_url
+      : "/branding/studio-logo.png";
+
   return (
     <header className="sticky top-0 z-40 border-b border-slate-200 bg-white shadow-2xs">
       {/* Top Tier: Logo (Left) + Happy New Year 2027 Banner (Center) + Social & Channel CTA (Right) */}
@@ -88,7 +93,7 @@ export function Navbar({ settings }: { settings: StudioSettings }) {
             className="shrink-0 transition-transform duration-200 hover:scale-105"
           >
             <img
-              src={settings.logo_url || "/branding/studio-logo.png"}
+              src={logoSrc}
               alt={settings.studio_name}
               width={66}
               height={62}

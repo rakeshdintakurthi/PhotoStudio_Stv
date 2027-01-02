@@ -1,12 +1,14 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   Building2,
   Calendar,
   Check,
+  ChevronDown,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
@@ -31,6 +33,44 @@ import type { Photo, School, StudioSettings } from "@/lib/db";
 import { ImageUploader } from "@/components/ImageUploader";
 import { EventDatePicker } from "@/components/EventDatePicker";
 import { ScrollingImagesManager } from "@/components/ScrollingImagesManager";
+
+const ADMIN_MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+];
+
+function extractAdminYearAndMonth(
+  rawDate: string,
+  academicYear: string
+): { year: string; month: string } {
+  const firstPart = rawDate.split(/[–,]/)[0]?.trim() || "";
+  const parsed = Date.parse(firstPart);
+  if (!Number.isNaN(parsed)) {
+    const d = new Date(parsed);
+    return {
+      year: String(d.getFullYear()),
+      month: ADMIN_MONTH_NAMES[d.getMonth()] || "General",
+    };
+  }
+  const yearMatch = rawDate.match(/\b(20\d{2})\b/) || academicYear.match(/\b(20\d{2})\b/);
+  const monthMatch = ADMIN_MONTH_NAMES.find((m) =>
+    rawDate.toLowerCase().includes(m.slice(0, 3).toLowerCase())
+  );
+  return {
+    year: yearMatch ? yearMatch[1] : "Other",
+    month: monthMatch || "General",
+  };
+}
 
 export interface AdminEventRow {
   id: number;
@@ -91,6 +131,11 @@ export function AdminDashboardClient({
   const [schoolForm, setSchoolForm] = useState({ name: "", city: "", contact_person: "" });
   const [editingSchoolId, setEditingSchoolId] = useState<number | null>(null);
   const [selectedSchoolFilter, setSelectedSchoolFilter] = useState<string>("all");
+  const [selectedYearFilter, setSelectedYearFilter] = useState<string>("all");
+  const [selectedMonthFilter, setSelectedMonthFilter] = useState<string>("all");
+  const [selectedEventFilter, setSelectedEventFilter] = useState<string>("all");
+  const [collapsedYears, setCollapsedYears] = useState<Record<string, boolean>>({});
+  const [collapsedMonths, setCollapsedMonths] = useState<Record<string, boolean>>({});
   const [showInlineSchoolForm, setShowInlineSchoolForm] = useState(false);
   const [inlineSchoolName, setInlineSchoolName] = useState("");
   const [inlineSchoolCity, setInlineSchoolCity] = useState("");
@@ -535,6 +580,65 @@ export function AdminDashboardClient({
     }
   }
 
+  const schoolScopedEvents = useMemo(() => {
+    if (selectedSchoolFilter === "all") return events;
+    return events.filter((ev) => String(ev.school_id) === selectedSchoolFilter);
+  }, [events, selectedSchoolFilter]);
+
+  const availableAdminYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const ev of schoolScopedEvents) {
+      years.add(extractAdminYearAndMonth(ev.event_date, ev.academic_year).year);
+    }
+    return Array.from(years).sort((a, b) => Number(b) - Number(a));
+  }, [schoolScopedEvents]);
+
+  const availableAdminMonths = useMemo(() => {
+    const months = new Set<string>();
+    for (const ev of schoolScopedEvents) {
+      const { year, month } = extractAdminYearAndMonth(ev.event_date, ev.academic_year);
+      if (selectedYearFilter !== "all" && year !== selectedYearFilter) continue;
+      months.add(month);
+    }
+    return Array.from(months).sort(
+      (a, b) => ADMIN_MONTH_NAMES.indexOf(b) - ADMIN_MONTH_NAMES.indexOf(a)
+    );
+  }, [schoolScopedEvents, selectedYearFilter]);
+
+  const eventsInYearMonth = useMemo(() => {
+    return schoolScopedEvents.filter((ev) => {
+      const { year, month } = extractAdminYearAndMonth(ev.event_date, ev.academic_year);
+      if (selectedYearFilter !== "all" && year !== selectedYearFilter) return false;
+      if (selectedMonthFilter !== "all" && month !== selectedMonthFilter) return false;
+      return true;
+    });
+  }, [schoolScopedEvents, selectedYearFilter, selectedMonthFilter]);
+
+  const filteredAdminEvents = useMemo(() => {
+    if (selectedEventFilter === "all") return eventsInYearMonth;
+    return eventsInYearMonth.filter((ev) => String(ev.id) === selectedEventFilter);
+  }, [eventsInYearMonth, selectedEventFilter]);
+
+  const groupedAdminEvents = useMemo(() => {
+    const yearMap = new Map<string, Map<string, AdminEventRow[]>>();
+    for (const ev of filteredAdminEvents) {
+      const { year, month } = extractAdminYearAndMonth(ev.event_date, ev.academic_year);
+      if (!yearMap.has(year)) yearMap.set(year, new Map());
+      const monthMap = yearMap.get(year)!;
+      if (!monthMap.has(month)) monthMap.set(month, []);
+      monthMap.get(month)!.push(ev);
+    }
+    return Array.from(yearMap.entries())
+      .sort(([a], [b]) => Number(b) - Number(a))
+      .map(([yr, monthMap]) => {
+        const months = Array.from(monthMap.entries())
+          .sort(([a], [b]) => ADMIN_MONTH_NAMES.indexOf(b) - ADMIN_MONTH_NAMES.indexOf(a))
+          .map(([mo, list]) => ({ month: mo, events: list }));
+        const totalEvents = months.reduce((sum, m) => sum + m.events.length, 0);
+        return { year: yr, months, totalEvents };
+      });
+  }, [filteredAdminEvents]);
+
   return (
     <div className="min-h-screen bg-slate-50/60 text-[#0F172A]">
       {/* Top Bar */}
@@ -961,24 +1065,111 @@ export function AdminDashboardClient({
               </form>
             )}
 
-            {/* School / College Filter Bar */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E5DEC9] bg-white px-5 py-3.5 shadow-xs">
-              <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#57514A]">
-                <Building2 className="h-4 w-4 text-[#B8924A]" />
-                Select School / College:
+            {/* School / College -> Year -> Month -> Event Filter Bar */}
+            <div className="rounded-2xl border border-[#E5DEC9] bg-white p-4 shadow-xs">
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                <div>
+                  <label className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#57514A]">
+                    <Building2 className="h-3.5 w-3.5 text-[#B8924A]" />
+                    1. School / College
+                  </label>
+                  <select
+                    value={selectedSchoolFilter}
+                    onChange={(e) => {
+                      setSelectedSchoolFilter(e.target.value);
+                      setSelectedYearFilter("all");
+                      setSelectedMonthFilter("all");
+                      setSelectedEventFilter("all");
+                    }}
+                    className="w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3 py-2 text-sm font-medium text-[#121110]"
+                  >
+                    <option value="all">All Schools &amp; Colleges ({events.length})</option>
+                    {schools.map((s) => (
+                      <option key={s.id} value={String(s.id)}>
+                        {s.name} {s.city ? `— ${s.city}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#57514A]">
+                    <Calendar className="h-3.5 w-3.5 text-[#B8924A]" />
+                    2. Year
+                  </label>
+                  <select
+                    value={selectedYearFilter}
+                    onChange={(e) => {
+                      setSelectedYearFilter(e.target.value);
+                      setSelectedMonthFilter("all");
+                      setSelectedEventFilter("all");
+                    }}
+                    className="w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3 py-2 text-sm font-medium text-[#121110]"
+                  >
+                    <option value="all">All Years ({availableAdminYears.length})</option>
+                    {availableAdminYears.map((yr) => (
+                      <option key={yr} value={yr}>
+                        {yr}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57514A]">
+                    3. Month
+                  </label>
+                  <select
+                    value={selectedMonthFilter}
+                    onChange={(e) => {
+                      setSelectedMonthFilter(e.target.value);
+                      setSelectedEventFilter("all");
+                    }}
+                    className="w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3 py-2 text-sm font-medium text-[#121110]"
+                  >
+                    <option value="all">All Months ({availableAdminMonths.length})</option>
+                    {availableAdminMonths.map((mo) => (
+                      <option key={mo} value={mo}>
+                        {mo}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#57514A]">
+                    4. Event (Christmas, New Year, etc.)
+                  </label>
+                  <div className="flex gap-2">
+                    <select
+                      value={selectedEventFilter}
+                      onChange={(e) => setSelectedEventFilter(e.target.value)}
+                      className="min-w-0 flex-1 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3 py-2 text-sm font-medium text-[#121110]"
+                    >
+                      <option value="all">All Events ({eventsInYearMonth.length})</option>
+                      {eventsInYearMonth.map((ev) => (
+                        <option key={ev.id} value={String(ev.id)}>
+                          {ev.title} ({ev.photo_count})
+                        </option>
+                      ))}
+                    </select>
+                    {selectedEventFilter !== "all" && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const target = eventsInYearMonth.find(
+                            (ev) => String(ev.id) === selectedEventFilter
+                          );
+                          if (target) void openPhotoManager(target);
+                        }}
+                        className="shrink-0 rounded-xl bg-[#121110] px-3 py-2 text-xs font-semibold text-white hover:bg-[#272420]"
+                      >
+                        Photos
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
-              <select
-                value={selectedSchoolFilter}
-                onChange={(e) => setSelectedSchoolFilter(e.target.value)}
-                className="min-w-[240px] flex-1 rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2 text-sm font-medium text-[#121110] sm:max-w-sm"
-              >
-                <option value="all">All Schools &amp; Colleges ({events.length} events)</option>
-                {schools.map((s) => (
-                  <option key={s.id} value={String(s.id)}>
-                    {s.name} {s.city ? `— ${s.city}` : ""}
-                  </option>
-                ))}
-              </select>
             </div>
 
             {/* Event Create / Edit Panel */}
@@ -1028,9 +1219,28 @@ export function AdminDashboardClient({
                       required
                       value={eventForm.title}
                       onChange={(e) => setEventForm({ ...eventForm, title: e.target.value })}
-                      placeholder="e.g., Annual Day 2026"
+                      placeholder="e.g., Christmas Event, New Year Event, Annual Day"
                       className="mt-1.5 w-full rounded-xl border border-[#E5DEC9] bg-[#FAF8F5] px-3.5 py-2.5 text-sm"
                     />
+                    <div className="mt-1.5 flex flex-wrap gap-1.5">
+                      {[
+                        "Christmas Event",
+                        "New Year Event",
+                        "Annual Day",
+                        "Sports Day",
+                        "Farewell Day",
+                        "Graduation Day",
+                      ].map((preset) => (
+                        <button
+                          key={preset}
+                          type="button"
+                          onClick={() => setEventForm({ ...eventForm, title: preset })}
+                          className="rounded-full border border-[#E5DEC9] bg-[#FAF8F5] px-2.5 py-0.5 text-[11px] font-medium text-[#57514A] hover:border-[#B8924A] hover:text-[#121110]"
+                        >
+                          + {preset}
+                        </button>
+                      ))}
+                    </div>
                   </div>
 
                   <div>
@@ -1259,122 +1469,202 @@ export function AdminDashboardClient({
               </form>
             )}
 
-            {/* Events List */}
-            <div className="grid gap-5 md:grid-cols-2">
-              {(selectedSchoolFilter === "all"
-                ? events
-                : events.filter((ev) => String(ev.school_id) === selectedSchoolFilter)
-              ).map((ev) => (
-                <div
-                  key={ev.id}
-                  className="flex flex-col overflow-hidden rounded-2xl border border-[#E5DEC9] bg-white shadow-xs"
-                >
-                  <div className="flex gap-4 p-5">
-                    <img
-                      src={ev.cover_image_url || "/samples/hero-studio.jpg"}
-                      alt={ev.title}
-                      className="h-24 w-28 shrink-0 rounded-xl object-cover bg-[#1C1A17]"
-                    />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate text-xs font-semibold uppercase tracking-wider text-[#B8924A]">
-                        {ev.school_name}
-                      </p>
-                      <h3 className="font-editorial truncate text-xl font-semibold">{ev.title}</h3>
-                      <p className="mt-1 text-xs text-[#6D675F]">
-                        {ev.event_date} • {ev.academic_year} • {ev.photo_count} photos
-                      </p>
-                      <div className="mt-2.5 flex flex-wrap gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => toggleEventFlag(ev, "is_public")}
-                          className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                            ev.is_public
-                              ? "bg-emerald-50 text-emerald-700"
-                              : "bg-stone-100 text-stone-600"
-                          }`}
-                        >
-                          {ev.is_public ? "Public" : "Link-Only"}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => toggleEventFlag(ev, "allow_downloads")}
-                          className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                            ev.allow_downloads
-                              ? "bg-amber-50 text-amber-800"
-                              : "bg-stone-100 text-stone-500"
-                          }`}
-                        >
-                          <Download className="h-3 w-3" />
-                          {ev.allow_downloads ? "Downloads On" : "Downloads Off"}
-                        </button>
-                        {ev.is_protected === 1 && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-[#121110] px-2.5 py-0.5 text-[11px] text-[#C9A45C]">
-                            <Lock className="h-3 w-3" />
-                            Protected
+            {/* Year-wise & Month-wise Events List */}
+            {groupedAdminEvents.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#E5DEC9] bg-white p-10 text-center text-sm text-[#6D675F]">
+                No events match the selected School, Year, Month, or Event filter. Click{" "}
+                <span className="font-semibold text-[#121110]">Create New Event</span> to add one.
+              </div>
+            ) : (
+              <div className="space-y-5">
+                {groupedAdminEvents.map(({ year: yr, months, totalEvents }) => {
+                  const yearCollapsed = Boolean(collapsedYears[yr]);
+                  return (
+                    <div
+                      key={yr}
+                      className="overflow-hidden rounded-2xl border border-[#E5DEC9] bg-white shadow-xs"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setCollapsedYears((prev) => ({ ...prev, [yr]: !prev[yr] }))
+                        }
+                        className="flex w-full items-center justify-between bg-[#FAF8F5] px-5 py-3.5 text-left transition hover:bg-[#F1ECE3]"
+                      >
+                        <div className="flex items-center gap-2.5">
+                          {yearCollapsed ? (
+                            <ChevronRight className="h-4 w-4 text-[#B8924A]" />
+                          ) : (
+                            <ChevronDown className="h-4 w-4 text-[#B8924A]" />
+                          )}
+                          <span className="font-editorial text-xl font-bold text-[#121110]">
+                            {yr}
                           </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
+                          <span className="rounded-full bg-[#E5DEC9]/70 px-2.5 py-0.5 text-xs font-semibold text-[#57514A]">
+                            {totalEvents} {totalEvents === 1 ? "event" : "events"}
+                          </span>
+                        </div>
+                      </button>
 
-                  <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#F1ECE3] bg-[#FAF8F5]/70 px-5 py-3">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => openPhotoManager(ev)}
-                        className="inline-flex items-center gap-1.5 rounded-full bg-[#121110] px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
-                      >
-                        <Upload className="h-3.5 w-3.5 text-[#C9A45C]" />
-                        Photos ({ev.photo_count})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => copyGalleryLink(ev)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-medium hover:border-[#B8924A]"
-                      >
-                        <Copy className="h-3 w-3" />
-                        Link
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => shareOnWhatsApp(ev)}
-                        className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-medium hover:border-[#25D366]"
-                      >
-                        <MessageCircle className="h-3 w-3 text-[#25D366]" />
-                        WhatsApp
-                      </button>
-                    </div>
+                      {!yearCollapsed && (
+                        <div className="divide-y divide-[#F1ECE3]">
+                          {months.map(({ month: mo, events: monthEvents }) => {
+                            const monthKey = `${yr}-${mo}`;
+                            const monthCollapsed = Boolean(collapsedMonths[monthKey]);
+                            return (
+                              <div key={monthKey} className="p-4 sm:p-5">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setCollapsedMonths((prev) => ({
+                                      ...prev,
+                                      [monthKey]: !prev[monthKey],
+                                    }))
+                                  }
+                                  className="mb-3 flex items-center gap-2 text-left"
+                                >
+                                  {monthCollapsed ? (
+                                    <ChevronRight className="h-4 w-4 text-[#B8924A]" />
+                                  ) : (
+                                    <ChevronDown className="h-4 w-4 text-[#B8924A]" />
+                                  )}
+                                  <span className="text-sm font-bold uppercase tracking-wider text-[#B8924A]">
+                                    {mo} {yr}
+                                  </span>
+                                  <span className="text-xs text-[#6D675F]">
+                                    ({monthEvents.length})
+                                  </span>
+                                </button>
 
-                    <div className="flex items-center gap-1.5">
-                      <Link
-                        href={`/gallery/${ev.share_code}`}
-                        target="_blank"
-                        className="rounded-full p-1.5 text-[#57514A] hover:bg-[#F1ECE3]"
-                        title="Open gallery"
-                      >
-                        <ExternalLink className="h-3.5 w-3.5" />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() => openEditEventForm(ev)}
-                        className="rounded-full p-1.5 text-[#57514A] hover:bg-[#F1ECE3]"
-                        title="Edit event"
-                      >
-                        <Pencil className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteEvent(ev.id)}
-                        className="rounded-full p-1.5 text-red-600 hover:bg-red-50"
-                        title="Delete event"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
+                                {!monthCollapsed && (
+                                  <div className="grid gap-5 md:grid-cols-2">
+                                    {monthEvents.map((ev) => (
+                                      <div
+                                        key={ev.id}
+                                        className="flex flex-col overflow-hidden rounded-2xl border border-[#E5DEC9] bg-white shadow-xs"
+                                      >
+                                        <div className="flex gap-4 p-5">
+                                          <img
+                                            src={ev.cover_image_url || "/samples/hero-studio.jpg"}
+                                            alt={ev.title}
+                                            className="h-24 w-28 shrink-0 rounded-xl bg-[#1C1A17] object-cover"
+                                          />
+                                          <div className="min-w-0 flex-1">
+                                            <p className="truncate text-xs font-semibold uppercase tracking-wider text-[#B8924A]">
+                                              {ev.school_name}
+                                            </p>
+                                            <h3 className="font-editorial truncate text-xl font-semibold">
+                                              {ev.title}
+                                            </h3>
+                                            <p className="mt-1 text-xs text-[#6D675F]">
+                                              {ev.event_date} • {ev.academic_year} • {ev.photo_count}{" "}
+                                              photos
+                                            </p>
+                                            <div className="mt-2.5 flex flex-wrap gap-1.5">
+                                              <button
+                                                type="button"
+                                                onClick={() => toggleEventFlag(ev, "is_public")}
+                                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                                  ev.is_public
+                                                    ? "bg-emerald-50 text-emerald-700"
+                                                    : "bg-stone-100 text-stone-600"
+                                                }`}
+                                              >
+                                                {ev.is_public ? "Public" : "Link-Only"}
+                                              </button>
+                                              <button
+                                                type="button"
+                                                onClick={() => toggleEventFlag(ev, "allow_downloads")}
+                                                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                                                  ev.allow_downloads
+                                                    ? "bg-amber-50 text-amber-800"
+                                                    : "bg-stone-100 text-stone-500"
+                                                }`}
+                                              >
+                                                <Download className="h-3 w-3" />
+                                                {ev.allow_downloads
+                                                  ? "Downloads On"
+                                                  : "Downloads Off"}
+                                              </button>
+                                              {ev.is_protected === 1 && (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-[#121110] px-2.5 py-0.5 text-[11px] text-[#C9A45C]">
+                                                  <Lock className="h-3 w-3" />
+                                                  Protected
+                                                </span>
+                                              )}
+                                            </div>
+                                          </div>
+                                        </div>
+
+                                        <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-[#F1ECE3] bg-[#FAF8F5]/70 px-5 py-3">
+                                          <div className="flex flex-wrap items-center gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => openPhotoManager(ev)}
+                                              className="inline-flex items-center gap-1.5 rounded-full bg-[#121110] px-3.5 py-1.5 text-xs font-semibold text-[#FAF8F5] hover:bg-[#272420]"
+                                            >
+                                              <Upload className="h-3.5 w-3.5 text-[#C9A45C]" />
+                                              Photos ({ev.photo_count})
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => copyGalleryLink(ev)}
+                                              className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-medium hover:border-[#B8924A]"
+                                            >
+                                              <Copy className="h-3 w-3" />
+                                              Link
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => shareOnWhatsApp(ev)}
+                                              className="inline-flex items-center gap-1 rounded-full border border-[#E5DEC9] bg-white px-3 py-1.5 text-xs font-medium hover:border-[#25D366]"
+                                            >
+                                              <MessageCircle className="h-3 w-3 text-[#25D366]" />
+                                              WhatsApp
+                                            </button>
+                                          </div>
+
+                                          <div className="flex items-center gap-1.5">
+                                            <Link
+                                              href={`/gallery/${ev.share_code}`}
+                                              target="_blank"
+                                              className="rounded-full p-1.5 text-[#57514A] hover:bg-[#F1ECE3]"
+                                              title="Open gallery"
+                                            >
+                                              <ExternalLink className="h-3.5 w-3.5" />
+                                            </Link>
+                                            <button
+                                              type="button"
+                                              onClick={() => openEditEventForm(ev)}
+                                              className="rounded-full p-1.5 text-[#57514A] hover:bg-[#F1ECE3]"
+                                              title="Edit event"
+                                            >
+                                              <Pencil className="h-3.5 w-3.5" />
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => handleDeleteEvent(ev.id)}
+                                              className="rounded-full p-1.5 text-red-600 hover:bg-red-50"
+                                              title="Delete event"
+                                            >
+                                              <Trash2 className="h-3.5 w-3.5" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                      )}
                     </div>
-                  </div>
-                </div>
-              ))}
-            </div>
+                  );
+                })}
+              </div>
+            )}
 
             {/* Uploaded Gallery Photos (Public & Private) */}
             <div className="mt-8">
