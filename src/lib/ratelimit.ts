@@ -6,7 +6,7 @@ function getRedis(): Redis | null {
   ensureRuntimeEnv();
   const url = process.env.UPSTASH_REDIS_REST_URL?.trim().replace(/^["']|["']$/g, "");
   const token = process.env.UPSTASH_REDIS_REST_TOKEN?.trim().replace(/^["']|["']$/g, "");
-  if (!url || !token) return null;
+  if (!url || !token || !url.startsWith("https://")) return null;
   return new Redis({ url, token });
 }
 

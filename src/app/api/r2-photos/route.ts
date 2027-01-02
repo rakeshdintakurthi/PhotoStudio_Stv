@@ -10,8 +10,13 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const visibility = req.nextUrl.searchParams.get("visibility") === "private" ? "private" : "public";
-  const prefix = visibility === "private" ? "private-gallery/" : "gallery/";
+  const rawVis = req.nextUrl.searchParams.get("visibility");
+  const prefix =
+    rawVis === "private"
+      ? "private-gallery/"
+      : rawVis === "scrolling"
+        ? "scrolling/"
+        : "gallery/";
 
   try {
     const { bucket, publicUrl } = getR2Config();
@@ -64,7 +69,9 @@ export async function DELETE(req: NextRequest) {
     .map((k) => (typeof k === "string" ? k.trim() : ""))
     .filter(
       (k) =>
-        (k.startsWith("gallery/") || k.startsWith("private-gallery/")) &&
+        (k.startsWith("gallery/") ||
+          k.startsWith("private-gallery/") ||
+          k.startsWith("scrolling/")) &&
         !k.endsWith("/") &&
         !k.endsWith(".passcode.json")
     );

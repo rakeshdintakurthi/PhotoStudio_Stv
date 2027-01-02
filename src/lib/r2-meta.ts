@@ -19,7 +19,7 @@ export async function saveR2PhotoMeta(
   objectKey: string,
   eventName: string,
   eventDate: string,
-  visibility: "public" | "private"
+  visibility: "public" | "private" | "scrolling"
 ) {
   try {
     await ensureR2MetaTable();

@@ -17,9 +17,18 @@ export async function POST(req: NextRequest) {
   const key = typeof body.key === "string" ? body.key.trim() : "";
   const eventName = typeof body.eventName === "string" ? body.eventName.trim() : "";
   const eventDate = typeof body.eventDate === "string" ? body.eventDate.trim() : "";
-  const visibility = body.visibility === "private" ? "private" : "public";
+  const visibility =
+    body.visibility === "private"
+      ? "private"
+      : body.visibility === "scrolling"
+        ? "scrolling"
+        : "public";
 
-  if (!key.startsWith("gallery/") && !key.startsWith("private-gallery/")) {
+  if (
+    !key.startsWith("gallery/") &&
+    !key.startsWith("private-gallery/") &&
+    !key.startsWith("scrolling/")
+  ) {
     return NextResponse.json({ error: "Invalid key." }, { status: 400 });
   }
 

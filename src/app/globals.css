@@ -165,9 +165,27 @@ body {
   }
 }
 
+@keyframes scrollLeftToRight {
+  0% {
+    transform: translateX(-50%);
+  }
+  100% {
+    transform: translateX(0%);
+  }
+}
+
+.animate-scroll-ltr {
+  animation: scrollLeftToRight 36s linear infinite;
+}
+
+.animate-scroll-ltr:hover {
+  animation-play-state: paused;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .animate-float-slow,
-  .animate-twinkle {
+  .animate-twinkle,
+  .animate-scroll-ltr {
     animation: none !important;
   }
 }

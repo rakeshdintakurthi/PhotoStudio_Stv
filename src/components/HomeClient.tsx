@@ -19,7 +19,6 @@ import type { EventAlbum, StudioSettings } from "@/lib/db";
 import { useLanguage } from "@/components/LanguageProvider";
 import { OpeningIntro } from "@/components/OpeningIntro";
 import { PageViewTracker } from "@/components/PageViewTracker";
-import { NewYearPopup } from "@/components/NewYearPopup";
 
 const SERVICE_ICONS = [Camera, Award, Music, GraduationCap, Users, Sparkles];
 
@@ -46,14 +45,76 @@ const FEATURED_VIDEOS = [
   },
 ];
 
+const SCROLL_SHOWCASE_CARDS = [
+  {
+    src: "/samples/hero-studio.jpg",
+    badge: "School Photography",
+    title: "Capturing Moments, Creating Memories",
+    href: "/galleries",
+  },
+  {
+    src: "/samples/stv-nri-guntur.jpg",
+    badge: "Campus Fest",
+    title: "NRI Junior College, Guntur",
+    href: "/gallery",
+  },
+  {
+    src: "/samples/stv-slg-farewell-2.jpg",
+    badge: "Celebrations",
+    title: "SLG Coaching Centre — Farewell Day",
+    href: "/gallery",
+  },
+  {
+    src: "/samples/stv-asn-college-1.jpg",
+    badge: "Special Events",
+    title: "ASN Degree College, Tenali",
+    href: "/galleries",
+  },
+  {
+    src: "/samples/stv-asn-college-2.jpg",
+    badge: "Student Interviews",
+    title: "ASN Degree College — Awards & Talent",
+    href: "/gallery",
+  },
+  {
+    src: "/samples/event-1-cover.jpg",
+    badge: "Annual Day",
+    title: "Annual Day & Cultural Functions",
+    href: "/galleries",
+  },
+  {
+    src: "/samples/event-2-cover.jpg",
+    badge: "Graduation",
+    title: "Graduation & Convocation Portraits",
+    href: "/galleries",
+  },
+  {
+    src: "/samples/event-3-cover.jpg",
+    badge: "Cultural Stage",
+    title: "Dance, Music & Heritage Festivals",
+    href: "/galleries",
+  },
+];
+
+export interface ScrollShowcaseCard {
+  src: string;
+  badge: string;
+  title: string;
+  href: string;
+}
+
 export function HomeClient({
   settings,
   featuredAlbums,
+  scrollingCards = [],
 }: {
   settings: StudioSettings;
   featuredAlbums: EventAlbum[];
+  scrollingCards?: ScrollShowcaseCard[];
 }) {
   const { t } = useLanguage();
+  const activeScrollCards =
+    scrollingCards.length > 0 ? scrollingCards : SCROLL_SHOWCASE_CARDS;
 
   const whatsappUrl = `https://wa.me/${settings.whatsapp}?text=${encodeURIComponent(
     `Hello ${settings.studio_name}, I would like to connect regarding school/event photography.`
@@ -63,62 +124,78 @@ export function HomeClient({
     <main className="flex-1">
       <PageViewTracker />
       <OpeningIntro logoUrl={settings.logo_url} studioName={settings.studio_name} />
-      <NewYearPopup />
 
-      {/* HERO SECTION */}
-      <section className="relative overflow-hidden bg-[#0B1328] text-white">
-        <div className="absolute inset-0">
-          <img
-            src="/samples/hero-studio.jpg"
-            alt="School and event photography showcase"
-            className="h-full w-full object-cover object-center"
-          />
-          <div className="absolute inset-0 bg-gradient-to-r from-[#0F1A36]/80 via-[#0F1A36]/40 to-transparent" />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0F1A36]/55 via-transparent to-transparent" />
+      {/* TOP LEFT-TO-RIGHT SCROLLING PHOTO SHOWCASE */}
+      <section className="overflow-hidden border-b border-slate-200 bg-slate-50 pt-6">
+        <div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 px-4 pb-6 sm:flex-row sm:items-end sm:px-6 lg:px-8">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[0.22em] text-[#C81E2B]">
+              {settings.tagline}
+            </p>
+            <h1 className="font-editorial mt-1.5 text-3xl font-bold tracking-tight text-[#132247] sm:text-4xl lg:text-5xl">
+              {t.hero.titleLine1}{" "}
+              <span className="italic font-normal text-[#C81E2B]">{t.hero.titleLine2}</span>
+            </h1>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Link
+              href="/gallery"
+              className="inline-flex items-center gap-1.5 rounded-full border border-slate-300 bg-white px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#132247] transition hover:border-[#132247]"
+            >
+              Photo Gallery
+            </Link>
+            <Link
+              href="/galleries"
+              className="inline-flex items-center gap-2 rounded-full bg-[#C81E2B] px-6 py-2.5 text-xs font-semibold uppercase tracking-wider text-white shadow-sm transition hover:bg-[#AE1723]"
+            >
+              {t.hero.exploreBtn}
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Link>
+            <Link
+              href="/#contact"
+              className="inline-flex items-center rounded-full border border-[#132247] px-5 py-2.5 text-xs font-semibold uppercase tracking-wider text-[#132247] transition hover:bg-[#132247] hover:text-white"
+            >
+              {t.hero.bookBtn}
+            </Link>
+          </div>
         </div>
 
-        <div className="relative mx-auto max-w-7xl px-4 py-28 sm:px-6 sm:py-36 lg:px-8 lg:py-44">
-          <div className="max-w-2xl">
-            <div className="inline-flex items-center gap-2.5 rounded-full border border-white/25 bg-black/30 px-4 py-1.5 text-[11px] font-semibold uppercase tracking-[0.22em] text-[#F3D28C] backdrop-blur-md">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#E11D48]" />
-              {settings.tagline}
-            </div>
-
-            <h1 className="font-editorial mt-6 text-4xl font-semibold leading-[1.12] tracking-tight text-white sm:text-6xl">
-              {t.hero.titleLine1}
-              <br />
-              <span className="italic font-normal text-[#F3D28C]">{t.hero.titleLine2}</span>
-            </h1>
-
-            <p className="mt-6 max-w-lg text-base leading-relaxed text-slate-200/95 sm:text-lg">
-              {t.hero.subtitle}
-            </p>
-
-            <div className="mt-10 flex flex-wrap items-center gap-4">
+        {/* Continuous Left-to-Right Scrolling Strip */}
+        <div className="relative w-full overflow-hidden py-3">
+          <div className="animate-scroll-ltr flex w-max gap-5 px-3">
+            {[...activeScrollCards, ...activeScrollCards].map((card, idx) => (
               <Link
-                href="/galleries"
-                className="inline-flex items-center gap-2.5 rounded-full bg-[#C81E2B] px-8 py-4 text-sm font-semibold tracking-wide text-white shadow-xl transition-all duration-300 hover:-translate-y-0.5 hover:bg-[#AD1823]"
+                key={`${card.src}-${idx}`}
+                href={card.href}
+                className="group relative w-[330px] shrink-0 overflow-hidden rounded-2xl border border-slate-200 bg-[#0B1328] shadow-md sm:w-[440px] lg:w-[520px]"
               >
-                {t.hero.exploreBtn}
-                <ArrowRight className="h-4 w-4" />
+                <img
+                  src={card.src}
+                  alt={card.title}
+                  className="aspect-[16/10] w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                />
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/85 via-black/20 to-transparent" />
+                <span className="absolute left-3.5 top-3.5 rounded bg-[#C81E2B] px-3 py-1 text-[11px] font-bold uppercase tracking-wider text-white">
+                  {card.badge}
+                </span>
+                <div className="absolute inset-x-0 bottom-0 p-4 sm:p-5">
+                  <p className="text-base font-semibold leading-snug text-white group-hover:text-[#FDE047] sm:text-lg">
+                    {card.title}
+                  </p>
+                </div>
               </Link>
-              <Link
-                href="/#contact"
-                className="inline-flex items-center gap-2 rounded-full border border-white/35 bg-white/10 px-7 py-4 text-sm font-medium text-white backdrop-blur-md transition-all duration-300 hover:border-white hover:bg-white/20"
-              >
-                {t.hero.bookBtn}
-              </Link>
-            </div>
+            ))}
           </div>
         </div>
 
         {/* Bottom Strip */}
-        <div className="relative border-t border-white/15 bg-[#0B1328]/70 backdrop-blur-md">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-4 text-xs uppercase tracking-[0.18em] text-slate-300 sm:px-6 lg:px-8">
+        <div className="mt-5 border-t border-slate-200 bg-white">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-4 py-3 text-xs font-medium uppercase tracking-[0.16em] text-slate-600 sm:px-6 lg:px-8">
             {t.hero.strip.map((item, idx) => (
               <span key={item} className="flex items-center gap-4">
                 {idx > 0 && (
-                  <span className="hidden h-1 w-1 rounded-full bg-[#E2B76B] sm:inline-block" />
+                  <span className="hidden h-1 w-1 rounded-full bg-[#C81E2B] sm:inline-block" />
                 )}
                 <span>{item}</span>
               </span>

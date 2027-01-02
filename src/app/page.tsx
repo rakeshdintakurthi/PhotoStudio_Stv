@@ -1,18 +1,52 @@
 import { Suspense } from "react";
 import { connection } from "next/server";
+import { ListObjectsV2Command } from "@aws-sdk/client-s3";
 import { getDb, getStudioSettings, toPlain, type EventAlbum } from "@/lib/db";
+import { getR2Client, getR2Config } from "@/lib/r2";
+import { getR2PhotoMetaMap } from "@/lib/r2-meta";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { FloatingWhatsApp } from "@/components/FloatingWhatsApp";
 import { HomeClient } from "@/components/HomeClient";
+
+async function getScrollingShowcaseCards() {
+  try {
+    const { bucket, publicUrl } = getR2Config();
+    if (!publicUrl) return [];
+    const r2 = getR2Client();
+    const res = await r2.send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        Prefix: "scrolling/",
+        MaxKeys: 20,
+      })
+    );
+    const items = (res.Contents ?? []).filter(
+      (obj) => Boolean(obj.Key) && !obj.Key!.endsWith("/")
+    );
+    if (items.length === 0) return [];
+    const metaMap = await getR2PhotoMetaMap(items.map((o) => o.Key!));
+    return items.map((obj) => {
+      const meta = metaMap[obj.Key!];
+      return {
+        src: `${publicUrl}/${obj.Key}`,
+        badge: "STV Highlights",
+        title: meta?.eventName || "STV — Student TV Event Coverage",
+        href: "/gallery",
+      };
+    });
+  } catch {
+    return [];
+  }
+}
 
 async function HomeContent() {
   await connection();
   const settings = await getStudioSettings();
   const db = getDb();
 
-  const featuredAlbums = toPlain(
-    (await db
+  const [featuredAlbumsRaw, scrollingCards] = await Promise.all([
+    db
       .prepare(`
         SELECT
           e.*,
@@ -27,13 +61,20 @@ async function HomeContent() {
         ORDER BY e.created_at DESC, e.id DESC
         LIMIT 4
       `)
-      .all()) as unknown as EventAlbum[]
-  );
+      .all(),
+    getScrollingShowcaseCards(),
+  ]);
+
+  const featuredAlbums = toPlain(featuredAlbumsRaw as unknown as EventAlbum[]);
 
   return (
     <div className="flex min-h-screen flex-col bg-white">
       <Navbar settings={settings} />
-      <HomeClient settings={settings} featuredAlbums={featuredAlbums} />
+      <HomeClient
+        settings={settings}
+        featuredAlbums={featuredAlbums}
+        scrollingCards={scrollingCards}
+      />
       <Footer settings={settings} />
       <FloatingWhatsApp whatsapp={settings.whatsapp} studioName={settings.studio_name} />
     </div>

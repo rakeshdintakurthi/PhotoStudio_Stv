@@ -30,6 +30,7 @@ import {
 import type { Photo, School, StudioSettings } from "@/lib/db";
 import { ImageUploader } from "@/components/ImageUploader";
 import { EventDatePicker } from "@/components/EventDatePicker";
+import { ScrollingImagesManager } from "@/components/ScrollingImagesManager";
 
 export interface AdminEventRow {
   id: number;
@@ -61,7 +62,7 @@ const CATEGORIES = [
   "Special Events",
 ];
 
-type TabKey = "overview" | "schools" | "events" | "r2-gallery" | "settings";
+type TabKey = "overview" | "schools" | "events" | "r2-gallery" | "scrolling" | "settings";
 
 export function AdminDashboardClient({
   initialSettings,
@@ -514,6 +515,7 @@ export function AdminDashboardClient({
             { key: "overview", label: "Overview", icon: LayoutDashboard },
             { key: "events", label: "Events & Photos", icon: Images },
             { key: "r2-gallery", label: "Photo Gallery Upload", icon: Upload },
+            { key: "scrolling", label: "Scrolling Images", icon: Sparkles },
             { key: "settings", label: "Studio Branding", icon: Settings },
           ].map((item) => {
             const Icon = item.icon;
@@ -1288,6 +1290,13 @@ export function AdminDashboardClient({
         {tab === "r2-gallery" && (
           <div className="mx-auto max-w-3xl">
             <ImageUploader onUploaded={() => showToast("Images uploaded to R2 gallery.")} />
+          </div>
+        )}
+
+        {/* SCROLLING IMAGES TAB */}
+        {tab === "scrolling" && (
+          <div className="mx-auto max-w-4xl">
+            <ScrollingImagesManager />
           </div>
         )}
 
